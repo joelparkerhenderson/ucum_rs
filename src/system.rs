@@ -8,13 +8,14 @@ use std::collections::{BTreeMap, HashMap};
 const AVOGADRO: &str = "602214076000000000000000";
 const BOLTZMANN: &str = "0.00000000000000000001380649";
 const NEWTON: &str = "0.0000000000000667430";
-const PI: &str = "3.14159265358979323846264338327950288";
+const PI: &str = "3.1415926535897932384626433832795028841971693993751058209749445923";
 const PLANCK: &str = "0.000000000000000000000000000000662607015";
 
 /// A system of UCUM units and prefixes, used to parse quantities and units.
 ///
 /// Use [`UnitSystem::default`] for the standard case-sensitive system,
 /// or [`UnitSystemFactory`] to configure it.
+#[derive(Debug)]
 pub struct UnitSystem<T> {
     units: HashMap<&'static str, UnitDescription<T>>,
     prefixes: BTreeMap<&'static str, PrefixDescription<T>>,
@@ -22,6 +23,7 @@ pub struct UnitSystem<T> {
 }
 
 /// A builder for [`UnitSystem`].
+#[derive(Debug)]
 pub struct UnitSystemFactory<T> {
     // configuration
     // TODO put here fields indicating which tables to include
@@ -37,15 +39,19 @@ pub struct UnitSystemFactory<T> {
 
 impl<T> Default for UnitSystemFactory<T>
 where
-    T: From<i32> + Div<Output = T> + 'static,
+    T: Clone + From<i8> + Mul<Output = T> + Div<Output = T> + 'static,
 {
     fn default() -> Self {
+        let one = T::from(1);
+        let ten = T::from(10);
+        let kilo = ten.clone() * ten.clone() * ten;
+        let milli = one.clone() / kilo.clone();
         UnitSystemFactory {
             system: UnitSystem::new(),
             defs: UnitSystem::new(),
-            one: 1.into(),
-            kilo: 1000.into(),
-            milli: T::from(1) / 1000.into(),
+            one,
+            kilo,
+            milli,
         }
     }
 }
@@ -53,10 +59,11 @@ where
 impl<T> UnitSystemFactory<T>
 where
     T: Add<T, Output = T> + Div<T, Output = T> + Mul<T, Output = T> + Sub<T, Output = T>,
-    T: Clone + From<i32> + FromStr + MulAssign + Real + 'static,
+    T: Clone + From<i8> + FromStr + MulAssign + Real + 'static,
     <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
 {
-    /// Make a default unit system supporting only the base and SI units.
+    /// Make a factory configured with default options (case-sensitive).
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -65,6 +72,7 @@ where
 
     /// Whether the built system uses the case-sensitive (`c/s`) codes of UCUM
     /// (the default), or the case-insensitive (`c/i`) ones.
+    #[must_use]
     pub fn case_sensitive(mut self, case_sensitive: bool) -> Self {
         self.system.case_sensitive = case_sensitive;
         self
@@ -76,6 +84,10 @@ where
     // other public methods
 
     /// Build the unit system, containing all the units and prefixes defined by UCUM.
+    ///
+    /// # Panics
+    /// Panics if `T::from_str` fails on any built-in UCUM decimal constant.
+    #[must_use]
     pub fn build(mut self) -> UnitSystem<T> {
         self.fill_in_std_prefixes();
         self.fill_in_info_prefixes();
@@ -112,20 +124,20 @@ where
         self.insert_p("exa", "E", "E", "EX", conv("1000000000000000000"));
         self.insert_p("peta", "P", "P", "PT", conv("1000000000000000"));
         self.insert_p("tera", "T", "T", "TR", conv("1000000000000"));
-        self.insert_p("giga", "G", "G", "GA", 1_000_000_000.into());
-        self.insert_p("mega", "M", "M", "MA", 1_000_000.into());
-        self.insert_p("kilo", "k", "k", "K", 1000.into());
+        self.insert_p("giga", "G", "G", "GA", conv("1000000000"));
+        self.insert_p("mega", "M", "M", "MA", conv("1000000"));
+        self.insert_p("kilo", "k", "k", "K", conv("1000"));
         self.insert_p("hecto", "h", "h", "H", 100.into());
         self.insert_p("deka", "da", "da", "DA", 10.into());
-        self.insert_p("deci", "d", "d", "D", self.inv(10));
-        self.insert_p("centi", "c", "c", "C", self.inv(100));
-        self.insert_p("milli", "m", "m", "M", self.inv(1000));
-        self.insert_p("micro", "μ", "u", "U", self.inv(1_000_000));
-        self.insert_p("nano", "n", "n", "N", self.inv(1_000_000_000));
+        self.insert_p("deci", "d", "d", "D", self.inv("10"));
+        self.insert_p("centi", "c", "c", "C", self.inv("100"));
+        self.insert_p("milli", "m", "m", "M", self.inv("1000"));
+        self.insert_p("micro", "μ", "u", "U", self.inv("1000000"));
+        self.insert_p("nano", "n", "n", "N", self.inv("1000000000"));
         self.insert_p("pico", "p", "p", "P", conv("0.000000000001"));
         self.insert_p("femto", "f", "f", "F", conv("0.000000000000001"));
         self.insert_p("atto", "a", "a", "A", conv("0.000000000000000001"));
-        self.insert_p("zecto", "z", "z", "ZO", conv("0.000000000000000000001"));
+        self.insert_p("zepto", "z", "z", "ZO", conv("0.000000000000000000001"));
         self.insert_p("yocto", "y", "y", "YO", conv("0.000000000000000000000001"));
     }
 
@@ -146,13 +158,13 @@ where
         self.insert_l(power_of_ten, "10*", "10*", "10*", 10.into(), false);
         self.insert_l(power_of_ten, "10ⁿ", "10^", "10^", 10.into(), false);
         self.insert_l("the number pi", "π", "[pi]", "[PI]", conv(PI), false);
-        self.insert_l("percent", "%", "%", "%", self.inv(100), false);
+        self.insert_l("percent", "%", "%", "%", self.inv("100"), false);
         self.insert_l(
             "parts per thousand",
             "ppth",
             "[ppth]",
             "[PPTH]",
-            self.inv(1000),
+            self.inv("1000"),
             false,
         );
         self.insert_l(
@@ -160,7 +172,7 @@ where
             "ppm",
             "[ppm]",
             "[PPM]",
-            self.inv(1_000_000),
+            self.inv("1000000"),
             false,
         );
         self.insert_l(
@@ -168,16 +180,15 @@ where
             "ppb",
             "[ppb]",
             "[PPB]",
-            self.inv(1_000_000_000),
+            self.inv("1000000000"),
             false,
         );
-        let pptr = self.inv(1_000_000_000) / 1000.into();
         self.insert_l(
             "parts per trillion",
             "pptr",
             "[pptr]",
             "[PPTR]",
-            pptr,
+            conv("0.000000000001"),
             false,
         );
     }
@@ -226,13 +237,13 @@ where
     /// Other units from ISO1000 et al.: http://unitsofmeasure.org/ucum.html#para-31
     fn fill_in_iso1000_et_al(&mut self) {
         let pi: T = conv(PI);
-        let gon = pi.clone() / 200.into();
+        let gon = pi.clone() / conv("200");
         self.insert_r("gon, grade", "ᵍ", "gon", "GON", gon, RAD, false, None);
-        let deg = pi.clone() / 180.into();
+        let deg = pi.clone() / conv("180");
         self.insert_r("degree", "°", "deg", "DEG", deg, RAD, false, None);
-        let min = pi.clone() / 10800.into();
+        let min = pi.clone() / conv("10800");
         self.insert_r("minute", "'", "'", "'", min, RAD, false, None);
-        let sec = pi / 648000.into();
+        let sec = pi / conv("648000");
         self.insert_r("second", "''", "''", "''", sec, RAD, false, None);
 
         self.insert_m("liter", "l", "l", "L", M * M * M);
@@ -240,9 +251,9 @@ where
         self.insert_c("are", "a", "ar", "AR", 100.into(), M * M);
 
         self.insert_r("minute", "min", "min", "MIN", 60.into(), S, false, None);
-        self.insert_r("hour", "h", "h", "HR", 3600.into(), S, false, None);
+        self.insert_r("hour", "h", "h", "HR", conv("3600"), S, false, None);
 
-        self.insert_r("day", "d", "d", "D", (24 * 3600).into(), S, false, None);
+        self.insert_r("day", "d", "d", "D", conv("86400"), S, false, None);
         self.insert_r(
             "tropical year",
             "aₜ",
@@ -253,7 +264,7 @@ where
             false,
             None,
         );
-        let ann_j: T = 31557600.into();
+        let ann_j: T = conv("31557600");
         self.insert_r(
             "mean Julian year",
             "aⱼ",
@@ -269,22 +280,13 @@ where
             "aᵍ",
             "a_g",
             "ANN_G",
-            31556952.into(),
+            conv("31556952"),
             S,
             false,
             None,
         );
         self.insert_r("year", "a", "a", "ANN", ann_j, S, false, None);
-        self.insert_r(
-            "week",
-            "wk",
-            "wk",
-            "WK",
-            (7 * 24 * 3600).into(),
-            S,
-            false,
-            None,
-        );
+        self.insert_r("week", "wk", "wk", "WK", conv("604800"), S, false, None);
         self.insert_r(
             "synodal month",
             "moₛ",
@@ -295,7 +297,7 @@ where
             false,
             None,
         );
-        let mo_j: T = 2629800.into();
+        let mo_j: T = conv("2629800");
         self.insert_r(
             "mean Julian month",
             "moⱼ",
@@ -311,20 +313,20 @@ where
             "moᵍ",
             "mo_g",
             "MO_G",
-            2629746.into(),
+            conv("2629746"),
             S,
             false,
             None,
         );
         self.insert_r("month", "mo", "mo", "MO", mo_j, S, false, None);
 
-        self.insert_c("tonne", "t", "t", "TNE", 1_000_000.into(), G);
+        self.insert_c("tonne", "t", "t", "TNE", conv("1000000"), G);
         self.insert_c(
             "bar",
             "bar",
             "bar",
             "BAR",
-            100_000_000.into(),
+            conv("100000000"),
             G / (M * S * S),
         );
         self.insert_c(
@@ -395,7 +397,7 @@ where
             farad_dim / M,
         );
         let ampere_dim = C / S;
-        let mu_0: T = conv::<T>(PI) / 2500.into(); // 4.[pi].10*-7, scaled to the dim of N/A2
+        let mu_0: T = conv::<T>(PI) / conv("2500"); // 4.[pi].10*-7, scaled to the dim of N/A2
         self.insert_c(
             "permeability of vacuum",
             "μ₀",
@@ -436,7 +438,7 @@ where
             conv(NEWTON),
             M * M * M / (G * S * S),
         );
-        let free_fall: T = "9.80665".parse().unwrap();
+        let free_fall: T = conv("9.80665");
         self.insert_c(
             "standard acceleration of free fall",
             "gₙ",
@@ -451,7 +453,7 @@ where
             "atm",
             "atm",
             "ATM",
-            "101325000".parse().unwrap(),
+            conv("101325000"),
             pascal_dim,
             false,
             None,
@@ -466,13 +468,15 @@ where
         );
         let accel_dim = M / (S * S);
         self.insert_c("gram-force", "gf", "gf", "GF", free_fall, G * accel_dim);
-        self.insert_c(
+        self.insert_r(
             "pound force",
             "lbf",
             "[lbf_av]",
             "[LBF_AV]",
             conv("4448.2216152605"),
             G * accel_dim,
+            false,
+            None,
         );
     }
 
@@ -512,7 +516,7 @@ where
             conv("0.7957747154594766788444188169"),
             C / S,
         );
-        self.insert_c("stilb", "sb", "sb", "SB", 10000.into(), CD / (M * M));
+        self.insert_c("stilb", "sb", "sb", "SB", conv("10000"), CD / (M * M));
         self.insert_c(
             "Lambert",
             "L",
@@ -2108,47 +2112,122 @@ where
     }
 
     #[inline]
-    fn inv(&self, i: i32) -> T {
-        self.one.clone() / i.into()
+    fn inv(&self, s: &str) -> T {
+        self.one.clone() / conv(s)
     }
 }
 
 impl<T> UnitSystem<T> {
     // public methods
 
+    /// Whether this unit system uses case-sensitive (`c/s`) codes (`true`)
+    /// or case-insensitive (`c/i`) codes (`false`).
+    #[must_use]
+    pub fn is_case_sensitive(&self) -> bool {
+        self.case_sensitive
+    }
+
     /// Parse a quantity, i.e. an optional value followed by a unit term, e.g. `"35.5 km/h"`.
     ///
     /// A unit without a value means 1 of that unit; a value without a unit is dimensionless.
+    /// For a structured `(value, unit)` pair (especially with special units such as `Cel`),
+    /// prefer [`UnitSystem::make_quantity`].
+    ///
+    /// # Errors
+    /// Returns an error if `txt` is not a valid UCUM quantity or unit expression.
     pub fn parse(&self, txt: &str) -> UcumResult<Quantity<T>>
     where
-        T: Clone
-            + Div<T, Output = T>
-            + From<i32>
-            + From<T>
-            + FromStr
-            + Mul<T, Output = T>
-            + MulAssign,
+        T: Clone + Div<T, Output = T> + From<i8> + FromStr + Mul<T, Output = T> + MulAssign,
         <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
     {
         self.parse_bytes(txt.as_bytes())
     }
 
     /// Parse a quantity from bytes; see [`parse`](UnitSystem::parse).
+    ///
+    /// # Errors
+    /// Returns an error if `txt` is not a valid UCUM quantity or unit expression.
     pub fn parse_bytes(&self, txt: &[u8]) -> UcumResult<Quantity<T>>
     where
-        T: Clone
-            + Div<T, Output = T>
-            + From<i32>
-            + From<T>
-            + FromStr
-            + Mul<T, Output = T>
-            + MulAssign,
+        T: Clone + Div<T, Output = T> + From<i8> + FromStr + Mul<T, Output = T> + MulAssign,
         <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
     {
         self.parser(txt).parse_value()
     }
 
+    /// Construct a [`Quantity`] from a numeric `value` and a UCUM `unit` string.
+    ///
+    /// Special units (such as `Cel`, `[degF]`, or `[pH]`) are handled correctly,
+    /// unlike `value * system.parse(unit)?`.
+    ///
+    /// ```
+    /// use ucum::prelude::*;
+    ///
+    /// let system = UnitSystem::<f64>::default();
+    /// let q = system.make_quantity(37.0, "Cel")?;
+    /// assert!((system.convert(&q, "[degF]")? - 98.6).abs() < 1e-9);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns an error if `unit` is not a valid UCUM unit expression
+    /// (for example, if it starts with a leading numeric value, is empty,
+    /// contains an unrecognized unit, or combines a special unit with other terms).
+    pub fn make_quantity(&self, value: T, unit: &str) -> UcumResult<Quantity<T>>
+    where
+        T: Clone + Div<T, Output = T> + From<i8> + FromStr + Mul<T, Output = T> + MulAssign,
+        <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
+    {
+        let txt = unit.as_bytes();
+        let ast = self.parser(txt).parse_to_ast()?;
+        ast.make_quantity_in(value, self, txt)
+    }
+
+    /// Validate a UCUM `unit` expression without constructing a [`Quantity`],
+    /// returning its [`Dimension`] if valid.
+    ///
+    /// Special units (such as `Cel` or `[pH]`) are accepted when they stand alone
+    /// (possibly prefixed, parenthesized, or annotated), and rejected when combined
+    /// with other terms or given an explicit exponent.
+    ///
+    /// ```
+    /// use ucum::dimension::Dimension;
+    /// use ucum::prelude::*;
+    ///
+    /// let system = UnitSystem::<f64>::default();
+    /// assert_eq!(system.validate_unit("Cel")?, Dimension::kelvin());
+    /// assert!(system.validate_unit("Cel/s").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns an error if `unit` is not a valid UCUM unit expression.
+    pub fn validate_unit(&self, unit: &str) -> UcumResult<Dimension>
+    where
+        T: Clone + Div<T, Output = T> + From<i8> + FromStr + Mul<T, Output = T> + MulAssign,
+        <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
+    {
+        let txt = unit.as_bytes();
+        let ast = self.parser(txt).parse_to_ast()?;
+        if let AST::Unit {
+            label, exponent: 1, ..
+        } = &*ast
+            && !label.is_empty()
+        {
+            let label_str = std::str::from_utf8(label)
+                .map_err(|_| ast::located_error("invalid unit label", label, txt))?;
+            let (_pd, ud) = self
+                .get_descriptions(label_str)
+                .ok_or_else(|| ast::located_error("unrecognized unit label", label, txt))?;
+            if ud.is_special() {
+                return Ok(ud.dimension());
+            }
+        }
+        Ok(ast.as_unit_quantity_in(self, txt)?.dimension())
+    }
+
     /// Build a [`Parser`] for `txt` using this system.
+    #[must_use]
     pub fn parser<'s, 't>(&'s self, txt: &'t [u8]) -> Parser<'s, 't, T> {
         Parser::new(self, txt)
     }
@@ -2168,15 +2247,13 @@ impl<T> UnitSystem<T> {
     /// assert!((system.convert(&t, "Cel")? - 26.85).abs() < 1e-9);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
+    ///
+    /// # Errors
+    /// Returns an error if `unit` is not a valid UCUM unit expression
+    /// or has a dimension incompatible with `quantity`.
     pub fn convert(&self, quantity: &Quantity<T>, unit: &str) -> UcumResult<T>
     where
-        T: Clone
-            + Div<T, Output = T>
-            + From<i32>
-            + From<T>
-            + FromStr
-            + Mul<T, Output = T>
-            + MulAssign,
+        T: Clone + Div<T, Output = T> + From<i8> + FromStr + Mul<T, Output = T> + MulAssign,
         <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
     {
         let txt = unit.as_bytes();
@@ -2186,12 +2263,12 @@ impl<T> UnitSystem<T> {
         } = &*ast
         {
             let label_str = std::str::from_utf8(label)
-                .map_err(|_| UcumError::new("invalid unit label", txt, 0))?;
+                .map_err(|_| ast::located_error("invalid unit label", label, txt))?;
             if let Some((pd, ud)) = self.get_descriptions(label_str)
                 && ud.is_special()
             {
                 if ud.quantity.dimension() != quantity.dimension() {
-                    return Err(UcumError::new("incompatible dimensions", txt, 0));
+                    return Err(ast::located_error("incompatible dimensions", label, txt));
                 }
                 let value = ud.from_standard(quantity.magnitude());
                 return Ok(match pd {
@@ -2202,13 +2279,28 @@ impl<T> UnitSystem<T> {
         }
         let u = ast.as_unit_quantity_in(self, txt)?;
         if u.dimension() != quantity.dimension() {
-            return Err(UcumError::new("incompatible dimensions", txt, 0));
+            return Err(ast::located_error(
+                "incompatible dimensions",
+                ast::ast_fragment(&ast),
+                txt,
+            ));
         }
         Ok(quantity.magnitude() / u.magnitude())
     }
 
+    /// Iterate over all `(code, description)` unit entries registered in this system.
+    pub fn units(&self) -> impl Iterator<Item = (&'static str, &UnitDescription<T>)> {
+        self.units.iter().map(|(&k, v)| (k, v))
+    }
+
+    /// Iterate over all `(code, description)` prefix entries registered in this system.
+    pub fn prefixes(&self) -> impl Iterator<Item = (&'static str, &PrefixDescription<T>)> {
+        self.prefixes.iter().map(|(&k, v)| (k, v))
+    }
+
     /// Get the description of a unit (without prefix) by its code,
     /// or `None` if no such unit exists in this system.
+    #[must_use]
     pub fn get_unit(&self, unit: &str) -> Option<&UnitDescription<T>> {
         if self.case_sensitive {
             self.units.get(unit)
@@ -2220,6 +2312,7 @@ impl<T> UnitSystem<T> {
 
     /// Get the description of a prefix by its code,
     /// or `None` if no such prefix exists in this system.
+    #[must_use]
     pub fn get_prefix(&self, prefix: &str) -> Option<&PrefixDescription<T>> {
         if self.case_sensitive {
             self.prefixes.get(prefix)
@@ -2231,42 +2324,36 @@ impl<T> UnitSystem<T> {
 
     /// Look up a possibly prefixed unit symbol (e.g. `km`), and return the descriptions
     /// of its prefix (if any) and of its unit, or `None` if it is not recognized.
-    pub fn get_descriptions<'s>(
-        &'s self,
-        prefixed_unit: &'s str,
-    ) -> Option<(Option<&'s PrefixDescription<T>>, &'s UnitDescription<T>)> {
+    #[must_use]
+    pub fn get_descriptions(
+        &self,
+        prefixed_unit: &str,
+    ) -> Option<(Option<&PrefixDescription<T>>, &UnitDescription<T>)> {
         if prefixed_unit.is_empty() {
             return None;
         }
-        let mut buffer: Option<String> = None;
+        let buffer;
         let label = if self.case_sensitive {
             prefixed_unit
         } else {
-            buffer.replace(prefixed_unit.to_ascii_uppercase());
-            &buffer.as_ref().unwrap()[..]
+            buffer = prefixed_unit.to_ascii_uppercase();
+            &buffer
         };
         if let Some(ud) = self.units.get(label) {
             return Some((None, ud));
         }
         // the first character may span several bytes (e.g. "μ")
         let first_len = label.chars().next().map_or(0, char::len_utf8);
-        let mut candidate_prefixes = self.prefixes.range(&label[..first_len]..label);
-        loop {
-            match candidate_prefixes.next_back() {
-                None => break,
-                Some((prefix, _pd)) => {
-                    #[allow(clippy::manual_strip)] // can't apply lint, because of lifetime issues
-                    if label.starts_with(prefix) {
-                        // we can't use prefix nor _pd directly, because of lifetime issues
-                        let pd = &self.prefixes[&label[..prefix.len()]];
-                        if let Some(ud) = self.units.get(&label[prefix.len()..]) {
-                            if !ud.metric {
-                                continue;
-                            }
-                            return Some((Some(pd), ud));
-                        }
-                    }
-                }
+        let bounds = (
+            std::ops::Bound::Included(&label[..first_len]),
+            std::ops::Bound::Excluded(label),
+        );
+        for (prefix, pd) in self.prefixes.range::<str, _>(bounds).rev() {
+            if let Some(unit) = label.strip_prefix(prefix)
+                && let Some(ud) = self.units.get(unit)
+                && ud.metric
+            {
+                return Some((Some(pd), ud));
             }
         }
         None
@@ -2276,7 +2363,7 @@ impl<T> UnitSystem<T> {
 
     fn new() -> Self {
         UnitSystem {
-            units: HashMap::with_capacity(36), // the # of units in the default config
+            units: HashMap::with_capacity(312), // the # of UCUM units
             prefixes: BTreeMap::new(),
             case_sensitive: true,
         }
@@ -2286,7 +2373,7 @@ impl<T> UnitSystem<T> {
 impl<T> Default for UnitSystem<T>
 where
     T: Add<T, Output = T> + Div<T, Output = T> + Mul<T, Output = T> + Sub<T, Output = T>,
-    T: Clone + From<i32> + FromStr + MulAssign + Real + 'static,
+    T: Clone + From<i8> + FromStr + MulAssign + Real + 'static,
     <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
 {
     fn default() -> Self {
@@ -2294,17 +2381,18 @@ where
     }
 }
 
-/// Access a unit description by its exact key
-/// (its case-sensitive or case-insensitive code, depending on the system).
+/// Access a unit description by its code
+/// (case-sensitive or case-insensitive depending on the system).
 ///
 /// # Panics
-/// Panics if no unit has this key.
-/// See [`UnitSystem::get_unit`](struct.UnitSystem.html#method.get_unit)
+/// Panics if no unit has this code.
+/// See [`UnitSystem::get_unit`]
 /// for a non-panicking alternative.
 impl<'a, T> std::ops::Index<&'a str> for UnitSystem<T> {
     type Output = UnitDescription<T>;
     fn index(&self, idx: &'a str) -> &UnitDescription<T> {
-        &self.units[idx]
+        self.get_unit(idx)
+            .unwrap_or_else(|| panic!("unknown unit: {:?}", idx))
     }
 }
 
@@ -2322,41 +2410,54 @@ pub struct UnitDescription<T> {
 
 impl<T> UnitDescription<T> {
     /// The full name of this unit, e.g. `"meter"`.
+    #[must_use]
     pub fn name(&self) -> &'static str {
         self.name
     }
 
     /// The print symbol of this unit, e.g. `"°C"`.
+    #[must_use]
     pub fn print(&self) -> &'static str {
         self.print
     }
 
     /// The case-sensitive code of this unit, e.g. `"Cel"`.
+    #[must_use]
     pub fn cs(&self) -> &'static str {
         self.cs
     }
 
     /// The case-insensitive code of this unit, e.g. `"CEL"`.
+    #[must_use]
     pub fn ci(&self) -> &'static str {
         self.ci
     }
 
     /// Whether this unit is metric, i.e. accepts prefixes.
+    #[must_use]
     pub fn metric(&self) -> bool {
         self.metric
+    }
+
+    /// The [`Dimension`] of this unit.
+    #[must_use]
+    pub fn dimension(&self) -> Dimension {
+        self.quantity.dimension()
     }
 
     /// Whether this is a special unit on a non-ratio scale (e.g. `Cel`),
     /// i.e. a unit whose conversion is not a simple multiplication.
     ///
     /// See <http://unitsofmeasure.org/ucum.html#section-Special-Units-on-non-ratio-Scales>
+    #[must_use]
     pub fn is_special(&self) -> bool {
         self.converter.is_some()
     }
 
     /// Convert a magnitude expressed in standard units
     /// into a magnitude expressed in this unit
-    /// (the inverse of [`make_quantity`](#method.make_quantity)).
+    /// (the inverse of [`UnitDescription::make_quantity`]).
+    #[must_use]
     pub fn from_standard(&self, standard: T) -> T
     where
         T: Clone + Div<T, Output = T>,
@@ -2378,6 +2479,7 @@ impl<T> UnitDescription<T> {
     /// The quantity corresponding to `magnitude` expressed in this unit.
     ///
     /// For special units (e.g. `Cel`), the unit's conversion function is applied.
+    #[must_use]
     pub fn make_quantity(&self, magnitude: T) -> Quantity<T>
     where
         T: Clone + Mul<T, Output = T>,
@@ -2392,7 +2494,7 @@ impl<T> UnitDescription<T> {
 }
 
 /// The description of a prefix in a [`UnitSystem`].
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PrefixDescription<T> {
     name: &'static str,
     print: &'static str,
@@ -2403,26 +2505,31 @@ pub struct PrefixDescription<T> {
 
 impl<T> PrefixDescription<T> {
     /// The full name of this prefix, e.g. `"kilo"`.
+    #[must_use]
     pub fn name(&self) -> &'static str {
         self.name
     }
 
     /// The print symbol of this prefix, e.g. `"μ"`.
+    #[must_use]
     pub fn print(&self) -> &'static str {
         self.print
     }
 
     /// The case-sensitive code of this prefix, e.g. `"u"`.
+    #[must_use]
     pub fn cs(&self) -> &'static str {
         self.cs
     }
 
     /// The case-insensitive code of this prefix, e.g. `"U"`.
+    #[must_use]
     pub fn ci(&self) -> &'static str {
         self.ci
     }
 
     /// The multiplicative value of this prefix, e.g. 1000 for kilo.
+    #[must_use]
     pub fn value(&self) -> T
     where
         T: Clone,
@@ -2431,6 +2538,7 @@ impl<T> PrefixDescription<T> {
     }
 
     /// A reference to the multiplicative value of this prefix.
+    #[must_use]
     pub fn borrow_value(&self) -> &T {
         &self.value
     }
@@ -2655,7 +2763,7 @@ mod test {
     }
 
     // Table 4: SI units
-    // http://unitsofmeasure.org/ucum.html#prefixes
+    // http://unitsofmeasure.org/ucum.html#si
     #[test_case("mol", "6.02214076 10*23")]
     #[test_case("sr", "1 rad2")]
     #[test_case("Hz", "1 s-1")]
@@ -2703,7 +2811,6 @@ mod test {
     #[test_case("t", "1e3 kg")]
     #[test_case("bar", "1e5 Pa")]
     #[test_case("u", "1.66053906660e-24 g")]
-    #[test_case("eV", "1 [e].V")]
     #[test_case("eV", "1 [e].V")]
     #[test_case("AU", "149597.870691 Mm")]
     #[test_case("pc", "3.085678e16 m")]

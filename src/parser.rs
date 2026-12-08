@@ -3,23 +3,23 @@
 //! See <http://unitsofmeasure.org/ucum.html#section-Grammar-of-Units-and-Unit-Terms>.
 //!
 //! Such a parser is usually used transparently through
-//! [`UnitSystem.parse`](../system/struct.UnitSystem.html#method.parse)
-//! but can be build with
-//! [`UnitSystem.parser`](../system/struct.UnitSystem.html#method.parser)
+//! [`UnitSystem::parse`]
+//! but can be built with
+//! [`UnitSystem::parser`]
 //! in order to configure it prior to use.
 //!
 //! # Configuration methods
 //!
-//! These methods can only be called *before* any of the parsing method (see below) are called.
+//! These methods can only be called *before* any of the parsing methods (see below) are called.
 //!
-//! * [`exhaustive(flag: bool)`](./struct.Parser.html#method.exhaustive):
+//! * [`exhaustive(flag: bool)`](Parser::exhaustive):
 //!   determines whether the parser expects to parse the whole of its underlying text (true, default)
 //!   or accepts to leave the end of the text unparsed (false).
 //!
 //!   The remaining text can be accessed after parsing with the
-//!   [`remaining`](./struct.Parser.html#method.exhaustive) method.
+//!   [`remaining`](Parser::remaining) method.
 //!
-//! * [`ignore_ws(flag: bool)`](./struct.Parser.html#method.exhaustive):
+//! * [`ignore_ws(flag: bool)`](Parser::ignore_ws):
 //!   determines whether the parser will ignore white spaces (true, default);
 //!   otherwise (false), whitespaces will not be accepted as part of the UCUM string
 //!   (causing the parser to stop or issue an error, depending on the `exhaustive` setting).
@@ -36,19 +36,19 @@
 //! Only one of these parsing methods can be called.
 //! After that, the parser is considered "consumed".
 //!
-//! * [`parse_value()`](./struct.Parser.html#method.parse_value):
+//! * [`parse_value()`](Parser::parse_value):
 //!   parse the underlying text,
 //!   expecting a value followed by a unit, and returns the corresponding
 //!   [`Quantity`].
 //!
-//! * [`parse_unit()`](./struct.Parser.html#method.parse_unit):
+//! * [`parse_unit()`](Parser::parse_unit):
 //!   parse the underlying text,
 //!   expecting a single unit (*not* preceded by a value), and returns the corresponding
 //!   [`Quantity`].
 //!
-//! * [`parse_to_ast()`](./struct.Parser.html#method.parse_value):
+//! * [`parse_to_ast()`](Parser::parse_to_ast):
 //!   parse the underlying text,
-//!   expecting a single unit, and returns an Abstract Syntax Tree (AST)
+//!   expecting a single unit, and returns an Abstract Syntax Tree ([`AST`])
 //!   (for debugging or complex post-processing).
 
 use super::*;
@@ -56,7 +56,8 @@ use std::str::from_utf8;
 
 /// A parser for UCUM units and UCUM quantities.
 ///
-/// see [module documentation](./index.html)
+/// see [module documentation](self)
+#[derive(Debug)]
 pub struct Parser<'s, 't, T> {
     system: &'s UnitSystem<T>,
     txt: &'t [u8],
@@ -64,6 +65,7 @@ pub struct Parser<'s, 't, T> {
     options: ParserOptions,
     depth: usize,
     components: usize,
+    consumed: bool,
 }
 
 /// Maximum nesting level of parentheses.
@@ -89,45 +91,46 @@ impl Default for ParserOptions {
 impl<'s, 't, T> Parser<'s, 't, T> {
     // configuration
 
-    /// see [module documentation](./index.html)
+    /// see [module documentation](self)
     ///
     /// # Panics
     /// Panics if called after parsing has started.
+    #[must_use]
     pub fn exhaustive(mut self, exhaustive: bool) -> Self {
-        assert!(self.pos == 0, "parser already consumed");
+        assert!(!self.consumed, "parser already consumed");
         self.options.exhaustive = exhaustive;
         self
     }
 
-    /// see [module documentation](./index.html)
+    /// see [module documentation](self)
     ///
     /// # Panics
     /// Panics if called after parsing has started.
+    #[must_use]
     pub fn ignore_ws(mut self, ignore_ws: bool) -> Self {
-        assert!(self.pos == 0, "parser already consumed");
+        assert!(!self.consumed, "parser already consumed");
         self.options.ignore_ws = ignore_ws;
         self
     }
 
     // other public methods
 
-    /// see [module documentation](./index.html)
+    /// see [module documentation](self)
+    ///
+    /// # Errors
+    /// Returns an error if the input is not a valid UCUM quantity or unit expression.
     ///
     /// # Panics
     /// Panics if this parser has already been used.
     pub fn parse_value(&mut self) -> UcumResult<Quantity<T>>
     where
-        T: Clone
-            + Div<T, Output = T>
-            + From<i32>
-            + From<T>
-            + FromStr
-            + Mul<T, Output = T>
-            + MulAssign,
+        T: Clone + Div<T, Output = T> + From<i8> + FromStr + Mul<T, Output = T> + MulAssign,
         <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
     {
-        assert!(self.pos == 0, "parser already consumed");
+        assert!(!self.consumed, "parser already consumed");
+        self.consumed = true;
         self.maybe_consume_whitespace();
+        let value_start = self.pos;
         let value = self.consume_value();
         // we know that value contains only ASCII chars
         let value: &str = from_utf8(value).expect("consume_value only accepts ASCII");
@@ -137,13 +140,18 @@ impl<'s, 't, T> Parser<'s, 't, T> {
             match value.parse() {
                 Ok(v) => Some(v),
                 Err(e) => {
-                    return self.err("unable to parse value").with_cause(Box::new(e));
+                    return Err(
+                        UcumError::new("unable to parse value", self.txt, value_start)
+                            .with_cause(Box::new(e)),
+                    );
                 }
             }
         };
         if let Some(value) = &value {
             self.maybe_consume_whitespace();
-            if self.pos == self.txt.len() {
+            if self.pos == self.txt.len()
+                || (!self.options.exhaustive && !can_start_term(self.txt[self.pos]))
+            {
                 // a value without unit is dimensionless (the unit is "1")
                 return Ok(Quantity::new(value.clone(), Dimension::less()));
             }
@@ -155,35 +163,39 @@ impl<'s, 't, T> Parser<'s, 't, T> {
         ast.make_quantity_in(value.unwrap_or_else(|| 1.into()), self.system, self.txt)
     }
 
-    /// see [module documentation](./index.html)
+    /// see [module documentation](self)
+    ///
+    /// # Errors
+    /// Returns an error if the input is not a valid UCUM unit expression
+    /// or evaluates to a special unit (such as `Cel`).
     ///
     /// # Panics
     /// Panics if this parser has already been used.
     pub fn parse_unit(&mut self) -> UcumResult<Quantity<T>>
     where
-        T: Clone
-            + Div<T, Output = T>
-            + From<i32>
-            + From<T>
-            + FromStr
-            + Mul<T, Output = T>
-            + MulAssign,
+        T: Clone + Div<T, Output = T> + From<i8> + FromStr + Mul<T, Output = T> + MulAssign,
         <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
     {
-        assert!(self.pos == 0, "parser already consumed");
+        assert!(!self.consumed, "parser already consumed");
+        self.consumed = true;
         self.ast(true)?.as_unit_quantity_in(self.system, self.txt)
     }
 
-    /// see [module documentation](./index.html)
+    /// see [module documentation](self)
+    ///
+    /// # Errors
+    /// Returns an error if the input is not syntactically a valid UCUM unit expression.
     ///
     /// # Panics
     /// Panics if this parser has already been used.
     pub fn parse_to_ast(&mut self) -> UcumResult<Box<AST<'t>>> {
-        assert!(self.pos == 0, "parser already consumed");
+        assert!(!self.consumed, "parser already consumed");
+        self.consumed = true;
         self.ast(true)
     }
 
-    /// see [module documentation](./index.html)
+    /// see [module documentation](self)
+    #[must_use]
     pub fn remaining(&self) -> &[u8] {
         &self.txt[self.pos..]
     }
@@ -198,6 +210,7 @@ impl<'s, 't, T> Parser<'s, 't, T> {
             options: ParserOptions::default(),
             depth: 0,
             components: 0,
+            consumed: false,
         }
     }
 
@@ -211,10 +224,12 @@ impl<'s, 't, T> Parser<'s, 't, T> {
         if self.pos >= txt_len {
             return self.err("unexpected end of string while looking for term");
         }
-        let mut ast = if self.txt[self.pos] == b'/' {
+        let mut ast = if root && self.txt[self.pos] == b'/' {
             AST::factor(&b"1"[..])
         } else {
-            self.ast_component()?
+            let component = self.ast_component()?;
+            self.maybe_consume_whitespace();
+            component
         };
         while self.pos < txt_len {
             match self.txt[self.pos] {
@@ -271,6 +286,7 @@ impl<'s, 't, T> Parser<'s, 't, T> {
             let unit = self.consume_unit()?;
             if unit.is_empty() {
                 // try factor
+                let factor_start = self.pos;
                 let factor = self.consume_factor();
                 if factor.is_empty() {
                     // try lone annotation
@@ -280,14 +296,26 @@ impl<'s, 't, T> Parser<'s, 't, T> {
                     } else {
                         Ok(AST::unit(unit, 1, annotation))
                     }
+                } else if factor.iter().all(|&b| b == b'0') {
+                    Err(UcumError::new(
+                        "factor can not be 0",
+                        self.txt,
+                        factor_start,
+                    ))
                 } else {
                     Ok(AST::factor(factor))
                 }
             } else {
                 self.maybe_consume_whitespace();
+                let has_exp = self.pos < self.txt.len()
+                    && matches!(self.txt[self.pos], b'-' | b'+' | b'0'..=b'9');
                 let exponent = self.consume_exponent()?;
-                if exponent == 0 {
-                    return self.err("exponent can not be 0");
+                if has_exp
+                    && let Ok(unit_str) = from_utf8(unit)
+                    && let Some((_, ud)) = self.system.get_descriptions(unit_str)
+                    && ud.is_special()
+                {
+                    return Err(ast::located_error(ast::SPECIAL_UNIT_ERROR, unit, self.txt));
                 }
                 self.maybe_consume_whitespace();
                 let annotation = self.consume_annotation()?;
@@ -344,7 +372,16 @@ impl<'s, 't, T> Parser<'s, 't, T> {
                         digits += 1;
                         IntPart
                     }
-                    b'.' => DecPart,
+                    b'.' => {
+                        if self.txt[start_pos].is_ascii_digit()
+                            && (self.txt[self.pos..].starts_with(b".10*")
+                                || self.txt[self.pos..].starts_with(b".10^"))
+                        {
+                            self.pos = start_pos;
+                            break;
+                        }
+                        DecPart
+                    }
                     b'e' | b'E' => Exp,
                     _ => EndNotEmpty,
                 },
@@ -410,6 +447,7 @@ impl<'s, 't, T> Parser<'s, 't, T> {
         // special cases
         if self.txt[self.pos..].starts_with(b"10*") || self.txt[self.pos..].starts_with(b"10^") {
             self.pos += 3;
+            return Ok(&self.txt[start..self.pos]);
         }
         // parse unit name
         while self.pos < txt_len {
@@ -446,9 +484,13 @@ impl<'s, 't, T> Parser<'s, 't, T> {
         let txt_len = self.txt.len();
         debug_assert!(self.pos < txt_len && self.txt[self.pos] == b'[');
         self.pos += 1;
+        let content_start = self.pos;
         while self.pos < txt_len {
             match self.txt[self.pos] {
                 b']' => {
+                    if self.pos == content_start {
+                        return self.err("empty square brackets");
+                    }
                     self.pos += 1;
                     return Ok(());
                 }
@@ -485,9 +527,13 @@ impl<'s, 't, T> Parser<'s, 't, T> {
         // we know that txt[start..end] contains only ASCII characters
         let exp_str: &str =
             from_utf8(&self.txt[start..end]).expect("consume_exponent only accepts ASCII");
-        exp_str.parse::<i8>().map_err(|err| {
+        let exp = exp_str.parse::<i8>().map_err(|err| {
             UcumError::new("invalid exponent", self.txt, start).with_cause(Box::new(err))
-        })
+        })?;
+        if exp == 0 {
+            return Err(UcumError::new("exponent can not be 0", self.txt, start));
+        }
+        Ok(exp)
     }
 
     fn consume_annotation(&mut self) -> UcumResult<Option<&'t [u8]>> {
@@ -519,6 +565,12 @@ impl<'s, 't, T> Parser<'s, 't, T> {
 
 const MIN_CHAR: u8 = 33;
 const MAX_CHAR: u8 = 126;
+
+fn can_start_term(b: u8) -> bool {
+    matches!(b, b'/' | b'(' | b'{' | b'[' | b'0'..=b'9')
+        || ((MIN_CHAR..=MAX_CHAR).contains(&b)
+            && !matches!(b, b'}' | b'=' | b'-' | b')' | b'.' | b'+' | b'"' | b']'))
+}
 
 #[cfg(test)]
 mod test {
@@ -626,6 +678,8 @@ mod test {
     }
 
     #[test_case("m["; "unclosed square bracket")]
+    #[test_case("[]"; "empty square brackets")]
+    #[test_case("m[]"; "unit with empty square brackets")]
     #[test_case("m[a[b]c]"; "nested square brackets")]
     #[test_case("m[é"; "invalid character")]
     fn consume_unit_err(txt: &str) {
@@ -652,6 +706,9 @@ mod test {
 
     #[test_case("+"; "plus")]
     #[test_case("-"; "minus")]
+    #[test_case("0"; "zero")]
+    #[test_case("+0"; "plus zero")]
+    #[test_case("-0"; "minus zero")]
     fn consume_exponent_err(txt: &str) {
         let txt = txt.as_bytes();
         let units = UnitSystem::<f64>::default();
@@ -725,11 +782,50 @@ mod test {
     #[test_case("(42a"; "missing closing parenthesis at spurious")]
     #[test_case("m-"; "wrong exponent")]
     #[test_case("m{{}}"; "wrong annotation")]
+    #[test_case("[]"; "empty square brackets")]
+    #[test_case("m[]"; "unit with empty square brackets")]
     #[test_case("m[[]]"; "wrong square brackets")]
     fn ast_err(txt: &str) {
         let txt = txt.as_bytes();
         let units = UnitSystem::<f64>::default();
         let mut p = units.parser(txt).exhaustive(false);
         assert!(p.parse_to_ast().is_err());
+    }
+
+    #[test_case("10*m"; "ten star followed by m")]
+    #[test_case("10*[pi]"; "ten star followed by pi")]
+    #[test_case("10^m"; "ten caret followed by m")]
+    fn ten_power_exhaustive_err(txt: &str) {
+        let units = UnitSystem::<f64>::default();
+        assert!(units.parser(txt.as_bytes()).parse_to_ast().is_err());
+    }
+
+    #[test]
+    fn ignore_ws_false() {
+        let units = UnitSystem::<f64>::default();
+        let ok = units
+            .parser(b"3.5km/h{speed}")
+            .ignore_ws(false)
+            .parse_value()
+            .unwrap();
+        assert_eq!(ok.dimension(), Dimension::meter() / Dimension::second());
+
+        for rejected in [
+            b" 1m".as_slice(),
+            b"1m ".as_slice(),
+            b"1 m".as_slice(),
+            b"1 (m)".as_slice(),
+            b"1 m{a b}".as_slice(),
+        ] {
+            assert!(
+                units
+                    .parser(rejected)
+                    .ignore_ws(false)
+                    .parse_value()
+                    .is_err(),
+                "expected ignore_ws(false) to reject {:?}",
+                rejected
+            );
+        }
     }
 }

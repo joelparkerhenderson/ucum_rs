@@ -7,6 +7,7 @@ use std::fmt;
 use std::ops::Index;
 
 /// An enum for indexing base dimensions.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum BaseDimension {
     /// The index of the dimension of the base unit 'meter'
     Length = 0,
@@ -28,7 +29,7 @@ const DIMENSION_SIZE: usize = 7;
 const SYMBOL: [&str; DIMENSION_SIZE] = ["m", "s", "g", "rad", "K", "C", "cd"];
 
 /// The dimension of a unit or quantity.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub enum Dimension {
     /// The dimension of standard units.
     Standard([i8; DIMENSION_SIZE]),
@@ -55,64 +56,72 @@ use Dimension::*;
 impl Dimension {
     /// The dimension of dimension-less quantities.
     ///
-    /// See also the [`base`](./base/index.html) module.
+    /// See also the [`base`] module.
     #[inline]
+    #[must_use]
     pub const fn less() -> Dimension {
         Standard([0, 0, 0, 0, 0, 0, 0])
     }
 
     /// The dimension of lengths.
     ///
-    /// See also the [`base`](./base/index.html) module.
+    /// See also the [`base`] module.
     #[inline]
+    #[must_use]
     pub const fn meter() -> Dimension {
         Standard([1, 0, 0, 0, 0, 0, 0])
     }
 
     /// The dimension of times.
     ///
-    /// See also the [`base`](./base/index.html) module.
+    /// See also the [`base`] module.
     #[inline]
+    #[must_use]
     pub const fn second() -> Dimension {
         Standard([0, 1, 0, 0, 0, 0, 0])
     }
 
     /// The dimension of weights.
     ///
-    /// See also the [`base`](./base/index.html) module.
+    /// See also the [`base`] module.
     #[inline]
+    #[must_use]
     pub const fn gram() -> Dimension {
         Standard([0, 0, 1, 0, 0, 0, 0])
     }
 
     /// The dimension of planar angles.
     ///
-    /// See also the [`base`](./base/index.html) module.
+    /// See also the [`base`] module.
     #[inline]
+    #[must_use]
     pub const fn radian() -> Dimension {
         Standard([0, 0, 0, 1, 0, 0, 0])
     }
 
     /// The dimension of temperatures.
     ///
-    /// See also the [`base`](./base/index.html) module.
+    /// See also the [`base`] module.
     #[inline]
+    #[must_use]
     pub const fn kelvin() -> Dimension {
         Standard([0, 0, 0, 0, 1, 0, 0])
     }
 
     /// The dimension of electric charges.
     ///
-    /// See also the [`base`](./base/index.html) module.
+    /// See also the [`base`] module.
     #[inline]
+    #[must_use]
     pub const fn coulomb() -> Dimension {
         Standard([0, 0, 0, 0, 0, 1, 0])
     }
 
     /// The dimension of luminous intensities.
     ///
-    /// See also the [`base`](./base/index.html) module.
+    /// See also the [`base`] module.
     #[inline]
+    #[must_use]
     pub const fn candela() -> Dimension {
         Standard([0, 0, 0, 0, 0, 0, 1])
     }
@@ -120,6 +129,7 @@ impl Dimension {
     /// The dimension of the arbitrary unit with the given code
     /// (see <http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units>).
     #[inline]
+    #[must_use]
     pub const fn arbitrary(unit: &'static str) -> Dimension {
         Arbitrary {
             unit,
@@ -131,17 +141,30 @@ impl Dimension {
     /// Whether this dimension involves an
     /// [arbitrary unit](http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units).
     #[inline]
+    #[must_use]
     pub fn is_arbitrary(&self) -> bool {
-        matches!(self, Arbitrary { .. })
+        self.arbitrary_part().is_some()
+    }
+
+    /// Whether this dimension is dimensionless (all base and arbitrary exponents are 0).
+    #[inline]
+    #[must_use]
+    pub fn is_dimensionless(&self) -> bool {
+        self.arbitrary_part().is_none() && self.standard() == [0; DIMENSION_SIZE]
     }
 
     /// The code of the arbitrary unit involved in this dimension, if any.
     #[inline]
+    #[must_use]
     pub fn arbitrary_unit(&self) -> Option<&'static str> {
-        match self {
-            Standard(_) => None,
-            Arbitrary { unit, .. } => Some(unit),
-        }
+        self.arbitrary_part().map(|(unit, _)| unit)
+    }
+
+    /// The exponent of the arbitrary unit involved in this dimension, if any.
+    #[inline]
+    #[must_use]
+    pub fn arbitrary_exponent(&self) -> Option<i8> {
+        self.arbitrary_part().map(|(_, exponent)| exponent)
     }
 
     /// The standard part of this dimension.
@@ -156,8 +179,8 @@ impl Dimension {
     #[inline]
     fn arbitrary_part(&self) -> Option<(&'static str, i8)> {
         match self {
-            Standard(_) => None,
-            Arbitrary { unit, exponent, .. } => Some((unit, *exponent)),
+            Arbitrary { unit, exponent, .. } if *exponent != 0 => Some((unit, *exponent)),
+            _ => None,
         }
     }
 
@@ -178,7 +201,7 @@ impl Dimension {
     ///
     /// # Panics
     /// Panics if any resulting exponent does not fit in an `i8`
-    /// (see [`checked_raise`](#method.checked_raise)).
+    /// (see [`Dimension::checked_raise`]).
     #[inline]
     pub fn raise(&mut self, power: i8) {
         *self = self
@@ -188,6 +211,7 @@ impl Dimension {
 
     /// Return a copy of this dimension raised to the given power,
     /// or `None` if any resulting exponent does not fit in an `i8`.
+    #[must_use]
     pub fn checked_raise(self, power: i8) -> Option<Dimension> {
         let mut a = self.standard();
         for ai in a.iter_mut() {
@@ -203,6 +227,7 @@ impl Dimension {
     /// Multiply this dimension by `other`,
     /// or return `None` if they involve different arbitrary units,
     /// or if any resulting exponent does not fit in an `i8`.
+    #[must_use]
     pub fn checked_mul(self, other: Dimension) -> Option<Dimension> {
         self.combine(other, i8::checked_add)
     }
@@ -210,6 +235,7 @@ impl Dimension {
     /// Divide this dimension by `other`,
     /// or return `None` if they involve different arbitrary units,
     /// or if any resulting exponent does not fit in an `i8`.
+    #[must_use]
     pub fn checked_div(self, other: Dimension) -> Option<Dimension> {
         self.combine(other, i8::checked_sub)
     }
@@ -235,6 +261,7 @@ impl Dimension {
     /// # Panics
     /// Panics if any resulting exponent does not fit in an `i8`.
     #[inline]
+    #[must_use]
     pub fn raised(self, power: i8) -> Dimension {
         let mut r = self;
         r.raise(power);
@@ -254,8 +281,24 @@ impl Dimension {
     /// # Panics
     /// Panics if any exponent is `i8::MIN`.
     #[inline]
+    #[must_use]
     pub fn inverted(&self) -> Dimension {
         self.raised(-1)
+    }
+}
+
+impl PartialEq for Dimension {
+    fn eq(&self, other: &Self) -> bool {
+        (self.arbitrary_part(), self.standard()) == (other.arbitrary_part(), other.standard())
+    }
+}
+
+impl Eq for Dimension {}
+
+impl std::hash::Hash for Dimension {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.arbitrary_part().hash(state);
+        self.standard().hash(state);
     }
 }
 
@@ -274,10 +317,10 @@ impl Index<BaseDimension> for Dimension {
     }
 }
 
-/// # Panic
+/// # Panics
 /// Panics if self and rhs involve different arbitrary units,
 /// or if any resulting exponent does not fit in an `i8`
-/// (see [`Dimension::checked_mul`](enum.Dimension.html#method.checked_mul)).
+/// (see [`Dimension::checked_mul`]).
 impl Mul<Dimension> for Dimension {
     type Output = Dimension;
 
@@ -287,10 +330,10 @@ impl Mul<Dimension> for Dimension {
     }
 }
 
-/// # Panic
+/// # Panics
 /// Panics if self and rhs involve different arbitrary units,
 /// or if any resulting exponent does not fit in an `i8`
-/// (see [`Dimension::checked_div`](enum.Dimension.html#method.checked_div)).
+/// (see [`Dimension::checked_div`]).
 impl Div<Dimension> for Dimension {
     type Output = Dimension;
 
@@ -312,9 +355,11 @@ impl Mul<Dimension> for i32 {
     type Output = Quantity<f64>;
 
     fn mul(self, rhs: Dimension) -> Quantity<f64> {
-        Quantity::new(self as f64, rhs)
+        Quantity::new(f64::from(self), rhs)
     }
 }
+
+const SUPERSCRIPTS: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
 
 impl fmt::Display for Dimension {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -324,7 +369,9 @@ impl fmt::Display for Dimension {
             .into_iter()
             .chain((0..DIMENSION_SIZE).map(|i| (SYMBOL[i], a[i])))
             .filter(|(_, exponent)| *exponent != 0);
+        let mut wrote_any = false;
         for (i, (symbol, exponent)) in factors.enumerate() {
+            wrote_any = true;
             if i > 0 {
                 write!(f, ".")?;
             }
@@ -339,14 +386,17 @@ impl fmt::Display for Dimension {
                     write!(f, "⁻")?;
                 }
                 let abs = exponent.unsigned_abs();
-                match abs {
-                    1 => write!(f, "¹")?,
-                    2 => write!(f, "²")?,
-                    3 => write!(f, "³")?,
-                    4 => write!(f, "⁴")?,
-                    _ => write!(f, "{}", abs)?,
+                if abs >= 100 {
+                    write!(f, "{}", SUPERSCRIPTS[(abs / 100) as usize])?;
                 }
+                if abs >= 10 {
+                    write!(f, "{}", SUPERSCRIPTS[((abs / 10) % 10) as usize])?;
+                }
+                write!(f, "{}", SUPERSCRIPTS[(abs % 10) as usize])?;
             }
+        }
+        if !wrote_any && f.alternate() {
+            write!(f, "1")?;
         }
         Ok(())
     }
@@ -385,6 +435,7 @@ mod test {
         let iu_per_l = iu / (M * M * M);
         assert!(iu_per_l.is_arbitrary());
         assert_eq!(iu_per_l.arbitrary_unit(), Some("[iU]"));
+        assert_eq!(iu_per_l.arbitrary_exponent(), Some(1));
         assert_eq!(iu_per_l[BaseDimension::Length], -3);
         assert_eq!(&format!("{}", iu_per_l), "[iU].m⁻³");
         assert_eq!(&format!("{:#}", iu_per_l), "[iU].m-3");
@@ -392,8 +443,11 @@ mod test {
         // same arbitrary unit cancels out
         assert_eq!(iu_per_l / iu, Dimension::less() / (M * M * M));
         assert!(!(iu / iu).is_arbitrary());
+        assert_eq!((iu / iu).arbitrary_exponent(), None);
         // raising
-        assert_eq!(&format!("{}", iu.raised(2) / S), "[iU]².s⁻¹");
+        let iu2 = iu.raised(2);
+        assert_eq!(iu2.arbitrary_exponent(), Some(2));
+        assert_eq!(&format!("{}", iu2 / S), "[iU]².s⁻¹");
         assert_eq!(iu.inverted() * iu, Dimension::less());
         // different arbitrary units can not be combined
         let arb = Dimension::arbitrary("[arb'U]");
@@ -621,6 +675,7 @@ mod test {
         assert_eq!(&format!("{}", d), "m⁻².s");
     }
 
+    #[test_case([0, 0, 0, 0, 0, 0, 0])]
     #[test_case([1, 0, 0, 0, 0, 0, 0])]
     #[test_case([0, 1, 0, 0, 0, 0, 0])]
     #[test_case([0, 0, 1, 0, 0, 0, 0])]
@@ -636,5 +691,44 @@ mod test {
         let txt = format!("{:#}", d);
         let q = system.parse(&txt).unwrap();
         assert_eq!(d, q.dimension());
+    }
+
+    #[test]
+    fn is_dimensionless_and_zero_exponent_arbitrary() {
+        assert!(Dimension::less().is_dimensionless());
+        assert!(!Dimension::meter().is_dimensionless());
+        assert!(!Dimension::arbitrary("[iU]").is_dimensionless());
+
+        let non_canonical = Dimension::Arbitrary {
+            unit: "[iU]",
+            exponent: 0,
+            standard: [0; 7],
+        };
+        assert!(!non_canonical.is_arbitrary());
+        assert!(non_canonical.is_dimensionless());
+        assert_eq!(non_canonical.arbitrary_unit(), None);
+        assert_eq!(non_canonical.arbitrary_exponent(), None);
+        assert_eq!(format!("{}", non_canonical), "");
+        assert_eq!(format!("{:#}", non_canonical), "1");
+
+        // combining a non-canonical zero-exponent Arbitrary with another arbitrary unit works
+        let cfu = Dimension::arbitrary("[CFU]");
+        assert_eq!(non_canonical.checked_mul(cfu), Some(cfu));
+        assert_eq!(non_canonical.checked_raise(2), Some(Dimension::less()));
+
+        // PartialEq, Eq, Hash, Quantity ops, and UnitSystem::convert treat it as Dimension::less()
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        assert_eq!(non_canonical, Dimension::less());
+        let mut h1 = DefaultHasher::new();
+        non_canonical.hash(&mut h1);
+        let mut h2 = DefaultHasher::new();
+        Dimension::less().hash(&mut h2);
+        assert_eq!(h1.finish(), h2.finish());
+
+        let q_nc = Quantity::new(2.0, non_canonical);
+        let q_less = Quantity::new(3.0, Dimension::less());
+        assert_eq!(q_nc + q_less, Quantity::new(5.0, Dimension::less()));
+        let system = UnitSystem::<f64>::default();
+        assert_eq!(system.convert(&q_nc, "%").unwrap(), 200.0);
     }
 }
