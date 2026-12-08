@@ -117,7 +117,7 @@ where
 
     // private methods
 
-    /// standard prefixes: http://unitsofmeasure.org/ucum.html#para-30
+    /// standard prefixes: <http://unitsofmeasure.org/ucum.html#para-30>
     fn fill_in_std_prefixes(&mut self) {
         self.insert_p("yotta", "Y", "Y", "YA", conv("1000000000000000000000000"));
         self.insert_p("zetta", "Z", "Z", "ZA", conv("1000000000000000000000"));
@@ -141,7 +141,7 @@ where
         self.insert_p("yocto", "y", "y", "YO", conv("0.000000000000000000000001"));
     }
 
-    /// base units: http://unitsofmeasure.org/ucum.html#para-28
+    /// base units: <http://unitsofmeasure.org/ucum.html#para-28>
     fn fill_in_base(&mut self) {
         self.insert_b("meter", "m", "m", "M", M);
         self.insert_b("second", "s", "s", "S", S);
@@ -152,7 +152,7 @@ where
         self.insert_b("candela", "cd", "cd", "CD", CD);
     }
 
-    /// dimensionless units: http://unitsofmeasure.org/ucum.html#para-29
+    /// dimensionless units: <http://unitsofmeasure.org/ucum.html#para-29>
     fn fill_in_dimensionless(&mut self) {
         let power_of_ten = "the number ten for arbitrary powers";
         self.insert_l(power_of_ten, "10*", "10*", "10*", 10.into(), false);
@@ -193,7 +193,7 @@ where
         );
     }
 
-    /// SI units: http://unitsofmeasure.org/ucum.html#para-30
+    /// SI units: <http://unitsofmeasure.org/ucum.html#para-30>
     fn fill_in_si(&mut self) {
         self.insert_l("mole", "mol", "mol", "MOL", conv(AVOGADRO), true);
         self.insert_b("steradian", "sr", "sr", "SR", RAD * RAD);
@@ -234,7 +234,7 @@ where
         self.insert_b("sievert", "Sv", "Sv", "SV", joule_dim / G);
     }
 
-    /// Other units from ISO1000 et al.: http://unitsofmeasure.org/ucum.html#para-31
+    /// Other units from ISO1000 et al.: <http://unitsofmeasure.org/ucum.html#para-31>
     fn fill_in_iso1000_et_al(&mut self) {
         let pi: T = conv(PI);
         let gon = pi.clone() / conv("200");
@@ -358,7 +358,7 @@ where
         self.insert_c("parsec", "pc", "pc", "PRS", conv("30856780000000000"), M);
     }
 
-    /// Natural units: http://unitsofmeasure.org/ucum.html#para-32
+    /// Natural units: <http://unitsofmeasure.org/ucum.html#para-32>
     fn fill_in_natural_units(&mut self) {
         self.insert_c(
             "velocity of light",
@@ -480,7 +480,7 @@ where
         );
     }
 
-    /// CGS units: http://unitsofmeasure.org/ucum.html#para-33
+    /// CGS units: <http://unitsofmeasure.org/ucum.html#para-33>
     fn fill_in_cgs(&mut self) {
         let c = T::from(1) / 100.into();
         let c2 = c.clone() * c.clone();
@@ -546,7 +546,7 @@ where
         );
     }
 
-    /// International customary units: http://unitsofmeasure.org/ucum.html#intcust
+    /// International customary units: <http://unitsofmeasure.org/ucum.html#intcust>
     fn fill_in_intcust(&mut self) {
         self.insert_d("inch", "in", "[in_i]", "[IN_I]", false, "254e-2", "cm");
         self.insert_d("foot", "ft", "[ft_i]", "[FT_I]", false, "12", "[in_i]");
@@ -642,7 +642,7 @@ where
         self.insert_d("hand", "hd", "[hd_i]", "[HD_I]", false, "4", "[in_i]");
     }
 
-    /// Older U.S. "survey" lengths: http://unitsofmeasure.org/ucum.html#us-lengths
+    /// Older U.S. "survey" lengths: <http://unitsofmeasure.org/ucum.html#us-lengths>
     fn fill_in_us_lengths(&mut self) {
         self.insert_d(
             "foot", "ftus", "[ft_us]", "[FT_US]", false, "1200", "m/3937",
@@ -735,7 +735,7 @@ where
         );
     }
 
-    /// British Imperial lengths: http://unitsofmeasure.org/ucum.html#brit-length
+    /// British Imperial lengths: <http://unitsofmeasure.org/ucum.html#brit-length>
     fn fill_in_brit_lengths(&mut self) {
         self.insert_d(
             "inch", "[in_br]", "[in_br]", "[IN_BR]", false, "2.539998", "cm",
@@ -799,7 +799,7 @@ where
         );
     }
 
-    /// U.S. volumes: http://unitsofmeasure.org/ucum.html#us-volumes
+    /// U.S. volumes: <http://unitsofmeasure.org/ucum.html#us-volumes>
     fn fill_in_us_volumes(&mut self) {
         self.insert_d(
             "Queen Anne's wine gallon",
@@ -968,7 +968,7 @@ where
         );
     }
 
-    /// British Imperial volumes: http://unitsofmeasure.org/ucum.html#brit-volumes
+    /// British Imperial volumes: <http://unitsofmeasure.org/ucum.html#brit-volumes>
     fn fill_in_brit_volumes(&mut self) {
         self.insert_d(
             "gallon", "[gal_br]", "[gal_br]", "[GAL_BR]", false, "4.54609", "l",
@@ -1035,7 +1035,7 @@ where
         );
     }
 
-    /// Avoirdupois weights: http://unitsofmeasure.org/ucum.html#avoirdupois
+    /// Avoirdupois weights: <http://unitsofmeasure.org/ucum.html#avoirdupois>
     fn fill_in_avoirdupois(&mut self) {
         self.insert_d("grain", "[gr]", "[gr]", "[GR]", false, "64.79891", "mg");
         self.insert_d("pound", "lb", "[lb_av]", "[LB_AV]", false, "7000", "[gr]");
@@ -1104,7 +1104,7 @@ where
         );
     }
 
-    /// Troy weights: http://unitsofmeasure.org/ucum.html#troy
+    /// Troy weights: <http://unitsofmeasure.org/ucum.html#troy>
     fn fill_in_troy(&mut self) {
         self.insert_d(
             "pennyweight",
@@ -1123,7 +1123,7 @@ where
         );
     }
 
-    /// Apothecaries' weights: http://unitsofmeasure.org/ucum.html#apoth
+    /// Apothecaries' weights: <http://unitsofmeasure.org/ucum.html#apoth>
     fn fill_in_apothecaries(&mut self) {
         self.insert_d(
             "scruple", "[sc_ap]", "[sc_ap]", "[SC_AP]", false, "20", "[gr]",
@@ -1148,7 +1148,7 @@ where
         );
     }
 
-    /// Units used in typesetting: http://unitsofmeasure.org/ucum.html#typeset
+    /// Units used in typesetting: <http://unitsofmeasure.org/ucum.html#typeset>
     fn fill_in_typesetting(&mut self) {
         self.insert_d("line", "[lne]", "[lne]", "[LNE]", false, "1", "[in_i]/12");
         self.insert_d("point", "[pnt]", "[pnt]", "[PNT]", false, "1", "[lne]/6");
@@ -1204,7 +1204,7 @@ where
         );
     }
 
-    /// Other units for heat and temperature: http://unitsofmeasure.org/ucum.html#heat
+    /// Other units for heat and temperature: <http://unitsofmeasure.org/ucum.html#heat>
     fn fill_in_heat(&mut self) {
         self.insert_f(
             "degree Fahrenheit",
@@ -1366,7 +1366,7 @@ where
         self.insert_d("Denier", "den", "[den]", "[DEN]", false, "1", "g/9/km");
     }
 
-    /// Units used predominantly in clinical medicine: http://unitsofmeasure.org/ucum.html#clinical
+    /// Units used predominantly in clinical medicine: <http://unitsofmeasure.org/ucum.html#clinical>
     fn fill_in_clinical(&mut self) {
         self.insert_d(
             "meter of water column",
@@ -1564,7 +1564,7 @@ where
         );
     }
 
-    /// Units used in chemical and biomedical laboratories: http://unitsofmeasure.org/ucum.html#chemical
+    /// Units used in chemical and biomedical laboratories: <http://unitsofmeasure.org/ucum.html#chemical>
     fn fill_in_chemical(&mut self) {
         self.insert_d("equivalents", "eq", "eq", "EQ", true, "1", "mol");
         self.insert_d("osmole", "osm", "osm", "OSM", true, "1", "mol");
@@ -1683,7 +1683,7 @@ where
         self.insert_a("Ehrlich unit", "[EU]", "[EU]", "[EU]", false);
     }
 
-    /// Levels: http://unitsofmeasure.org/ucum.html#levels
+    /// Levels: <http://unitsofmeasure.org/ucum.html#levels>
     fn fill_in_levels(&mut self) {
         self.insert_f("neper", "Np", "Np", "NEP", true, Function::Ln, "1", "1");
         self.insert_f("bel", "B", "B", "B", true, Function::Lg, "1", "1");
@@ -1759,7 +1759,7 @@ where
         );
     }
 
-    /// Miscellaneous units: http://unitsofmeasure.org/ucum.html#misc
+    /// Miscellaneous units: <http://unitsofmeasure.org/ucum.html#misc>
     fn fill_in_misc(&mut self) {
         self.insert_d("stere", "st", "st", "STR", true, "1", "m3");
         self.insert_d("Ångström", "Å", "Ao", "AO", false, "0.1", "nm");
@@ -1836,7 +1836,7 @@ where
         );
     }
 
-    /// Units used in information technology: http://unitsofmeasure.org/ucum.html#infotech
+    /// Units used in information technology: <http://unitsofmeasure.org/ucum.html#infotech>
     fn fill_in_infotech(&mut self) {
         self.insert_f(
             "bit",
@@ -1853,7 +1853,7 @@ where
         self.insert_d("baud", "Bd", "Bd", "BD", true, "1", "/s");
     }
 
-    /// The special prefix symbols for powers of 2: http://unitsofmeasure.org/ucum.html#infopfx
+    /// The special prefix symbols for powers of 2: <http://unitsofmeasure.org/ucum.html#infopfx>
     fn fill_in_info_prefixes(&mut self) {
         self.insert_p("kibi", "Ki", "Ki", "KIB", conv("1024"));
         self.insert_p("mebi", "Mi", "Mi", "MIB", conv("1048576"));
@@ -2234,8 +2234,10 @@ impl<T> UnitSystem<T> {
     /// ```
     ///
     /// # Errors
-    /// Returns an error if `unit` is invalid, if it has a dimension incompatible with `quantity`, or the magnitude is outside
-    /// the target scale’s domain.
+    /// Returns an error if `unit` is not a valid UCUM unit expression,
+    /// if its dimension is incompatible with that of `quantity`,
+    /// or if the magnitude is outside the domain of the target special unit
+    /// (e.g. converting `0 mol/L` to `[pH]`, whose logarithm is undefined).
     pub fn convert(&self, quantity: &Quantity<T>, unit: &str) -> UcumResult<T>
     where
         T: Clone + Div<T, Output = T> + From<i8> + FromStr + Mul<T, Output = T> + MulAssign,
@@ -2245,7 +2247,8 @@ impl<T> UnitSystem<T> {
         let ast = self.parser(txt).parse_to_ast()?;
         let resolved = ast.resolve(self, txt)?;
         if resolved.dimension() != quantity.dimension() {
-            // A leading solidus is represented in the AST as a synthetic numerator of one.
+            // A leading solidus (`/s`) is parsed as `1/s`, with a synthetic factor `1` that
+            // does not occur in the input, so point at the solidus itself instead.
             let term = txt.trim_ascii_start();
             let fragment = if term.starts_with(b"/") {
                 &term[..1]
@@ -2448,6 +2451,21 @@ impl<T> UnitDescription<T> {
 
     /// Express a standard magnitude in this unit, checking the conversion domain.
     ///
+    /// This is the checked version of [`UnitDescription::from_standard`]: for a special
+    /// unit, it rejects magnitudes for which the inverse conversion is undefined.
+    /// For a unit on a ratio scale, it never fails.
+    ///
+    /// ```
+    /// use ucum::prelude::*;
+    ///
+    /// let system = UnitSystem::<f64>::default();
+    /// // 1 B (bel) is a power ratio of 10 (base: the dimensionless unit 1)
+    /// assert!((system["B"].try_from_standard(10.0)? - 1.0).abs() < 1e-12);
+    /// // the logarithm of 0 is undefined
+    /// assert!(system["B"].try_from_standard(0.0).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
     /// # Errors
     /// Returns an error for a magnitude outside the special scale’s domain or range.
     pub fn try_from_standard(&self, standard: T) -> UcumResult<T>
@@ -2464,6 +2482,21 @@ impl<T> UnitDescription<T> {
     }
 
     /// Construct a quantity, checking the domain of the special scale.
+    ///
+    /// This is the checked version of [`UnitDescription::make_quantity`]: for a special
+    /// unit, it rejects magnitudes for which the conversion is undefined, or whose result
+    /// is not finite. For a unit on a ratio scale, it never fails.
+    ///
+    /// ```
+    /// use ucum::prelude::*;
+    ///
+    /// let system = UnitSystem::<f64>::default();
+    /// let sqrt_unit = &system["[m/s2/Hz^(1/2)]"];
+    /// assert!(sqrt_unit.try_make_quantity(2.0).is_ok());
+    /// // a square-root scale has no negative values
+    /// assert!(sqrt_unit.try_make_quantity(-2.0).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     ///
     /// # Errors
     /// Returns an error for a magnitude outside the special scale’s domain or range.

@@ -20,12 +20,21 @@ pub trait Converter<T>: Send + Sync {
     #[allow(clippy::wrong_self_convention)]
     fn from_standard(&self, value: T) -> T;
 
-    /// Convert to the standard scale, returning `None` for an unsupported value.
+    /// Like [`Converter::to_standard`], but return `None` when `value` is outside the
+    /// domain of the special scale (e.g. a negative value on a square-root scale),
+    /// or when the result is outside the range of the standard scale.
+    ///
+    /// The default implementation accepts every value; override it together with
+    /// [`Converter::checked_from_standard`] for a partial conversion function.
     fn checked_to_standard(&self, value: T) -> Option<T> {
         Some(self.to_standard(value))
     }
 
-    /// Convert from the standard scale, returning `None` for an unsupported value.
+    /// Like [`Converter::from_standard`], but return `None` when `value` is outside the
+    /// domain of the inverse conversion (e.g. a non-positive value on a logarithmic scale),
+    /// or when the result is not a finite value of the special scale.
+    ///
+    /// The default implementation accepts every value.
     fn checked_from_standard(&self, value: T) -> Option<T> {
         Some(self.from_standard(value))
     }
@@ -82,8 +91,11 @@ where
 /// Custom numeric types used in a [`UnitSystem`] also need [`PartialOrd`]
 /// so special units can check their conversion domains.
 pub trait Real: Sized {
-    /// Whether this is a finite real number. Types with infinities or NaNs
-    /// should override the default for types that represent only finite values.
+    /// Whether this is a finite real number (neither infinite nor NaN).
+    ///
+    /// Special units use it to reject conversions that overflow or are undefined.
+    /// The default returns `true`, which is correct for types that can only represent
+    /// finite values; types with infinities or NaNs must override it.
     fn is_finite(&self) -> bool {
         true
     }
@@ -235,11 +247,22 @@ where
     x.ln() / base.ln()
 }
 
+/// The domains of the conversion functions, used by the checked conversions.
 impl Function {
+    /// Whether `v`, a value on this special scale, can be converted to the standard scale.
+    ///
+    /// Every finite value is accepted, except negative values on the square-root scale.
     fn accepts_special<T: Real + PartialOrd + From<i8>>(&self, v: &T) -> bool {
         v.is_finite() && (*self != Self::Sqrt || *v >= T::from(0))
     }
 
+    /// Whether `x`, a multiple of the base quantity, can be expressed on this special scale.
+    ///
+    /// - temperatures (`Cel`, `[degF]`, `[degRe]`) accept every finite value;
+    /// - the square-root scale needs `x ≥ 0`;
+    /// - the tangent scales need an angle strictly between -90° and 90°
+    ///   (in radians for `[p'diop]`, in degrees for `%[slope]`);
+    /// - logarithmic scales (`B`, `Np`, `[pH]`, homeopathic potencies…) need `x > 0`.
     fn accepts_standard<T>(&self, x: &T) -> bool
     where
         T: Real
@@ -362,5 +385,77 @@ mod test {
         );
         let back = Converter::<f64>::from_standard(&function, standard);
         assert!((1.0 - back / value).abs() < 1e-9, "{} != {}", back, value);
+    }
+
+    // Values on the special scale that `checked_to_standard` must reject.
+    #[test_case(Function::Sqrt, -1.0; "negative square root")]
+    #[test_case(Function::Cel, f64::NAN; "NaN temperature")]
+    #[test_case(Function::Cel, f64::INFINITY; "infinite temperature")]
+    #[test_case(Function::Lg, f64::NEG_INFINITY; "infinite level")]
+    #[test_case(Function::Lg, -400.0; "level underflowing to zero")]
+    #[test_case(Function::Ln, 1000.0; "level overflowing to infinity")]
+    fn checked_to_standard_rejects(function: Function, value: f64) {
+        assert_eq!(
+            Converter::<f64>::checked_to_standard(&function, value),
+            None
+        );
+    }
+
+    // Multiples of the base quantity that `checked_from_standard` must reject.
+    #[test_case(Function::Sqrt, -1.0; "negative square")]
+    #[test_case(Function::Lg, 0.0; "log of zero")]
+    #[test_case(Function::Ln, -1.0; "log of negative")]
+    #[test_case(Function::PH, 0.0; "pH of zero concentration")]
+    #[test_case(Function::HpX, -1.0; "negative dilution")]
+    #[test_case(Function::TanTimes100, std::f64::consts::FRAC_PI_2; "right angle in radians")]
+    #[test_case(Function::TanTimes100, -std::f64::consts::FRAC_PI_2; "negative right angle")]
+    #[test_case(Function::HundredTan, 90.0; "right angle in degrees")]
+    #[test_case(Function::HundredTan, -90.0; "negative right angle in degrees")]
+    #[test_case(Function::Cel, f64::NAN; "NaN temperature")]
+    fn checked_from_standard_rejects(function: Function, standard: f64) {
+        assert_eq!(
+            Converter::<f64>::checked_from_standard(&function, standard),
+            None
+        );
+    }
+
+    // Boundary values just inside each domain are accepted, and agree with the unchecked
+    // conversion.
+    #[test_case(Function::Sqrt, 0.0)]
+    #[test_case(Function::Cel, -273.15)]
+    #[test_case(Function::Lg, f64::MIN_POSITIVE)]
+    #[test_case(Function::TanTimes100, 1.57)]
+    #[test_case(Function::HundredTan, -89.9)]
+    fn checked_from_standard_accepts(function: Function, standard: f64) {
+        assert_eq!(
+            Converter::<f64>::checked_from_standard(&function, standard),
+            Some(Converter::<f64>::from_standard(&function, standard))
+        );
+    }
+
+    #[test]
+    fn checked_conversions_default_to_unchecked() {
+        // a custom converter that does not override the checked methods accepts everything
+        struct Double;
+        impl Converter<f64> for Double {
+            fn to_standard(&self, value: f64) -> f64 {
+                value * 2.0
+            }
+            fn from_standard(&self, value: f64) -> f64 {
+                value / 2.0
+            }
+        }
+        assert_eq!(Double.checked_to_standard(-3.0), Some(-6.0));
+        assert_eq!(
+            Double.checked_from_standard(f64::NAN).map(f64::is_nan),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn real_is_finite() {
+        assert!(Real::is_finite(&1.0_f64));
+        assert!(!Real::is_finite(&f64::INFINITY));
+        assert!(!Real::is_finite(&f32::NAN));
     }
 }

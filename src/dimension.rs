@@ -140,6 +140,10 @@ impl Dimension {
 
     /// Whether this dimension involves an
     /// [arbitrary unit](http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units).
+    ///
+    /// This includes ratios in which the arbitrary unit cancels out, such as `[iU]/[iU]`:
+    /// arbitrary units are not commensurable with any other unit,
+    /// so such a ratio is not the same as the dimensionless unit `1`.
     #[inline]
     #[must_use]
     pub fn is_arbitrary(&self) -> bool {
@@ -147,6 +151,17 @@ impl Dimension {
     }
 
     /// Whether this is a standard dimension with all exponents zero.
+    ///
+    /// A cancelled arbitrary unit (e.g. `[iU]/[iU]`) is *not* dimensionless,
+    /// see [`Dimension::is_arbitrary`].
+    ///
+    /// ```
+    /// use ucum::dimension::Dimension;
+    ///
+    /// let iu = Dimension::arbitrary("[iU]");
+    /// assert!(Dimension::less().is_dimensionless());
+    /// assert!(!(iu / iu).is_dimensionless());
+    /// ```
     #[inline]
     #[must_use]
     pub fn is_dimensionless(&self) -> bool {
@@ -161,6 +176,8 @@ impl Dimension {
     }
 
     /// The exponent of the arbitrary unit involved in this dimension, if any.
+    ///
+    /// The exponent is `Some(0)` when the arbitrary unit cancels out (e.g. `[iU]/[iU]`).
     #[inline]
     #[must_use]
     pub fn arbitrary_exponent(&self) -> Option<i8> {
@@ -366,7 +383,8 @@ impl fmt::Display for Dimension {
         let a = self.standard();
         let mut wrote_any = false;
         if let Some((unit, 0)) = self.arbitrary_part() {
-            // A quotient preserves the arbitrary identity and is valid UCUM syntax.
+            // A zero exponent can not be written as `[iU]0` in UCUM, so write the
+            // quotient `[iU]/[iU]`: it keeps the arbitrary identity and can be parsed back.
             write!(f, "{unit}/{unit}")?;
             wrote_any = true;
         }
@@ -711,6 +729,21 @@ mod test {
         assert_eq!(cancelled.checked_mul(Dimension::arbitrary("[CFU]")), None);
         assert_eq!(cancelled.checked_raise(2), Some(cancelled));
         let system = UnitSystem::<f64>::default();
+        // Equality and hashing distinguish cancelled arbitrary units from `1`
+        // and from each other, consistently.
+        use std::hash::{BuildHasher, RandomState};
+        let hasher = RandomState::new();
+        let cfu_ratio = Dimension::arbitrary("[CFU]") / Dimension::arbitrary("[CFU]");
+        assert_ne!(cancelled, Dimension::less());
+        assert_ne!(cancelled, cfu_ratio);
+        assert_eq!(cancelled, iu.raised(3) / iu.raised(3));
+        assert_eq!(
+            hasher.hash_one(cancelled),
+            hasher.hash_one(iu.raised(3) / iu.raised(3))
+        );
+        assert_eq!(format!("{cancelled}"), "[iU]/[iU]");
+        assert_eq!(format!("{}", cancelled / base::S), "[iU]/[iU].s⁻¹");
+        // Display output parses back to the same dimension.
         for dimension in [cancelled, cancelled / base::S] {
             let text = format!("{dimension:#}");
             assert_eq!(system.validate_unit(&text).unwrap(), dimension);

@@ -460,3 +460,35 @@ fn leading_solidus_errors_reference_the_input() {
         assert_eq!(error.position(), target.find('/').unwrap());
     }
 }
+
+#[test]
+fn special_domain_errors_in_single_precision() {
+    // 10^39 overflows f32, so the scaled value is not finite and must be rejected
+    let system = UnitSystem::<f32>::default();
+    let error = system.make_quantity(1.0, "10*39.Cel").unwrap_err();
+    assert_eq!(error.position(), 6, "the error points at the special unit");
+    assert!(system.make_quantity(1.0, "10*3.Cel").is_ok());
+}
+
+#[test]
+fn scaled_special_units_round_trip() {
+    let system = UnitSystem::<f64>::default();
+    for unit in ["kCel", "4.[degF]", "[degF]/9", "10*-1.[pH]", "2.B[W]"] {
+        for value in [-3.5, 0.0, 1.0, 42.0] {
+            let q = system.make_quantity(value, unit).unwrap();
+            assert_rel_close(system.convert(&q, unit).unwrap(), value, 1e-12, unit);
+        }
+    }
+}
+
+#[test]
+fn scaled_special_units_are_invalid_in_parse_unit() {
+    // a unit-only parse yields a ratio Quantity, which can not hold a special scale
+    let system = UnitSystem::<f64>::default();
+    for unit in ["Cel", "4.Cel", "Cel/2", "kCel"] {
+        assert!(
+            system.parser(unit.as_bytes()).parse_unit().is_err(),
+            "{unit}"
+        );
+    }
+}
