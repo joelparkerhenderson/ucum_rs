@@ -2,7 +2,7 @@
 
 use super::dimension::base::DIMLESS;
 use super::*;
-use std::str::from_utf8_unchecked;
+use std::str::from_utf8;
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub enum AST<'a> {
@@ -18,8 +18,8 @@ pub enum AST<'a> {
 
 impl<'a> AST<'a> {
     pub fn factor(txt: &[u8]) -> Box<AST<'_>> {
-        assert!(txt.is_ascii());
-        let txt: &str = unsafe { from_utf8_unchecked(txt) };
+        assert!(txt.is_ascii(), "factor must be ASCII");
+        let txt: &str = from_utf8(txt).expect("ASCII is valid UTF-8");
         Box::new(AST::Factor(txt))
     }
 
@@ -55,7 +55,8 @@ impl<'a> AST<'a> {
         } = self
         {
             if !label.is_empty() && *exponent == 1 {
-                let label_str: &str = unsafe { from_utf8_unchecked(label) };
+                let label_str: &str =
+                    from_utf8(label).map_err(|_| UcumError::new("invalid unit label", label, 0))?;
                 // handle special unit correctly
                 let (pd, ud) = system
                     .get_descriptions(label_str)
@@ -95,7 +96,8 @@ impl<'a> AST<'a> {
                 if label.is_empty() {
                     return Ok(Quantity::new(1.into(), DIMLESS));
                 }
-                let label_str: &str = unsafe { from_utf8_unchecked(label) };
+                let label_str: &str =
+                    from_utf8(label).map_err(|_| UcumError::new("invalid unit label", label, 0))?;
                 let (pd, ud) = system
                     .get_descriptions(label_str)
                     .ok_or_else(|| UcumError::new("unrecognized unit label", label, 0))?;

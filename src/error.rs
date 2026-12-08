@@ -66,8 +66,7 @@ impl std::fmt::Display for UcumError<'_> {
             let suffix = if sup < self.txt.len() { "..." } else { "" };
             let printable = String::from_utf8_lossy(&self.txt[inf..sup]);
             writeln!(f, "{}{}{}", prefix, printable, suffix)?;
-            let spaces = vec![b' '; prefix.len() + self.position.min(10)];
-            let spaces = unsafe { String::from_utf8_unchecked(spaces) };
+            let spaces = " ".repeat(prefix.len() + self.position.min(10));
             writeln!(f, "{}^", spaces)?;
         }
         if let Some(cause) = &self.cause {

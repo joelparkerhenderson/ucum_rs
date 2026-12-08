@@ -45,7 +45,7 @@
 //!   (for debugging or complex post-processing).
 
 use super::*;
-use std::str::from_utf8_unchecked;
+use std::str::from_utf8;
 
 /// A parser for UCUM units and UCUM quantities.
 ///
@@ -107,7 +107,7 @@ impl<'s, 't, T> Parser<'s, 't, T> {
         self.maybe_consume_whitespace();
         let value = self.consume_value();
         // we know that value contains only ASCII chars
-        let value: &str = unsafe { from_utf8_unchecked(value) };
+        let value: &str = from_utf8(value).expect("consume_value only accepts ASCII");
         let value: Option<T> = if value.is_empty() {
             None
         } else {
@@ -437,7 +437,8 @@ impl<'s, 't, T> Parser<'s, 't, T> {
         }
         let end = self.pos;
         // we know that txt[start..end] contains only ASCII characters
-        let exp_str: &str = unsafe { from_utf8_unchecked(&self.txt[start..end]) };
+        let exp_str: &str =
+            from_utf8(&self.txt[start..end]).expect("consume_exponent only accepts ASCII");
         exp_str.parse::<i8>().map_err(|err| {
             UcumError::new("invalid exponent", self.txt, start).with_cause(Box::new(err))
         })

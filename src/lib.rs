@@ -56,6 +56,7 @@
 
 // uncomment this find missing documentations
 //#![deny(missing_docs)]
+#![forbid(unsafe_code)]
 
 use std::ops::{Add, Div, Mul, MulAssign, Sub};
 use std::str::FromStr;
@@ -193,6 +194,15 @@ mod test {
         let q1 = system.parse("1 kCel").unwrap();
         let q2 = system.parse("1273.15 K").unwrap();
         assert_eq_q!(q1, q2);
+    }
+
+    #[test]
+    fn ast_with_invalid_utf8_label() {
+        // AST::unit is public and accepts arbitrary bytes
+        let system = UnitSystem::<f64>::default();
+        let ast = AST::unit(&[0xff, 0xfe][..], 1, None);
+        assert!(ast.as_unit_quantity(&system).is_err());
+        assert!(ast.make_quantity(1.0, &system).is_err());
     }
 
     #[test]
