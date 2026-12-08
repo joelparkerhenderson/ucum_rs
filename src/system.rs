@@ -78,6 +78,7 @@ where
         self.fill_in_cgs();
         self.fill_in_intcust();
         self.fill_in_us_lengths();
+        self.fill_in_brit_lengths();
         // TODO call new table methods here
         self.system
     }
@@ -698,6 +699,70 @@ where
         self.insert_d("township", "[twp]", "[twp]", "[TWP]", false, "36", "[sct]");
         self.insert_d(
             "mil", "[mil_us]", "[mil_us]", "[MIL_US]", false, "1e-3", "[in_us]",
+        );
+    }
+
+    /// British Imperial lengths: http://unitsofmeasure.org/ucum.html#brit-length
+    fn fill_in_brit_lengths(&mut self) {
+        self.insert_d(
+            "inch", "[in_br]", "[in_br]", "[IN_BR]", false, "2.539998", "cm",
+        );
+        self.insert_d(
+            "foot", "[ft_br]", "[ft_br]", "[FT_BR]", false, "12", "[in_br]",
+        );
+        self.insert_d(
+            "rod", "[rd_br]", "[rd_br]", "[RD_BR]", false, "16.5", "[ft_br]",
+        );
+        self.insert_d(
+            "Gunter's chain",
+            "[ch_br]",
+            "[ch_br]",
+            "[CH_BR]",
+            false,
+            "4",
+            "[rd_br]",
+        );
+        self.insert_d(
+            "link for Gunter's chain",
+            "[lk_br]",
+            "[lk_br]",
+            "[LK_BR]",
+            false,
+            "1",
+            "[ch_br]/100",
+        );
+        self.insert_d(
+            "fathom", "[fth_br]", "[fth_br]", "[FTH_BR]", false, "6", "[ft_br]",
+        );
+        self.insert_d(
+            "pace", "[pc_br]", "[pc_br]", "[PC_BR]", false, "2.5", "[ft_br]",
+        );
+        self.insert_d(
+            "yard", "[yd_br]", "[yd_br]", "[YD_BR]", false, "3", "[ft_br]",
+        );
+        self.insert_d(
+            "mile", "[mi_br]", "[mi_br]", "[MI_BR]", false, "5280", "[ft_br]",
+        );
+        self.insert_d(
+            "nautical mile",
+            "[nmi_br]",
+            "[nmi_br]",
+            "[NMI_BR]",
+            false,
+            "6080",
+            "[ft_br]",
+        );
+        self.insert_d(
+            "knot",
+            "[kn_br]",
+            "[kn_br]",
+            "[KN_BR]",
+            false,
+            "1",
+            "[nmi_br]/h",
+        );
+        self.insert_d(
+            "acre", "[acr_br]", "[acr_br]", "[ACR_BR]", false, "4840", "[yd_br]2",
         );
     }
 
@@ -1575,6 +1640,18 @@ mod test {
     #[test_case("[sct]", "2.58999847 km2")]
     #[test_case("[twp]", "93.2399449 km2")]
     #[test_case("[mil_us]", "25.4000508 um")]
+    #[test_case("[in_br]", "2.539998 cm")]
+    #[test_case("[ft_br]", "30.479976 cm")]
+    #[test_case("[rd_br]", "5.02919604 m")]
+    #[test_case("[ch_br]", "20.11678416 m")]
+    #[test_case("[lk_br]", "0.2011678416 m")]
+    #[test_case("[fth_br]", "1.82879856 m")]
+    #[test_case("[pc_br]", "0.7619994 m")]
+    #[test_case("[yd_br]", "0.91439928 m")]
+    #[test_case("[mi_br]", "1609.3427328 m")]
+    #[test_case("[nmi_br]", "1853.1825408 m")]
+    #[test_case("[kn_br]", "0.514772928 m/s")]
+    #[test_case("[acr_br]", "4046.85004940 m2")]
     // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();
