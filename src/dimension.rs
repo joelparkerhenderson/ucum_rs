@@ -117,6 +117,9 @@ impl Dimension {
     }
 
     /// Raise this dimension to the given power.
+    ///
+    /// # Panics
+    /// Panics if this dimension is [arbitrary](#method.is_arbitrary).
     #[inline]
     pub fn raise(&mut self, power: i8) {
         match self {
@@ -125,11 +128,14 @@ impl Dimension {
                     *ai *= power;
                 }
             }
-            Arbitrary(_) => unimplemented!(),
+            Arbitrary(_) => panic!("Can not raise an arbitrary dimension"),
         }
     }
 
     /// Return a copy of this dimension raised to the given power.
+    ///
+    /// # Panics
+    /// Panics if this dimension is [arbitrary](#method.is_arbitrary).
     #[inline]
     pub fn raised(self, power: i8) -> Dimension {
         let mut r = self;
@@ -138,11 +144,17 @@ impl Dimension {
     }
 
     /// Invert this dimension.
+    ///
+    /// # Panics
+    /// Panics if this dimension is [arbitrary](#method.is_arbitrary).
     pub fn invert(&mut self) {
         self.raise(-1)
     }
 
     /// Return an inverted copy of this dimension.
+    ///
+    /// # Panics
+    /// Panics if this dimension is [arbitrary](#method.is_arbitrary).
     #[inline]
     pub fn inverted(&self) -> Dimension {
         self.raised(-1)
@@ -199,8 +211,8 @@ impl Div<Dimension> for Dimension {
                 }
                 Standard(a1)
             }
-            (Arbitrary(_), _) => panic!("Can not multiply: LHS is arbitrary"),
-            (_, Arbitrary(_)) => panic!("Can not multiply: RHS is arbitrary"),
+            (Arbitrary(_), _) => panic!("Can not divide: LHS is arbitrary"),
+            (_, Arbitrary(_)) => panic!("Can not divide: RHS is arbitrary"),
         }
     }
 }
@@ -290,6 +302,18 @@ mod test {
     use super::*;
     use base::*;
     use test_case::test_case;
+
+    #[test]
+    #[should_panic(expected = "Can not raise an arbitrary dimension")]
+    fn raise_arbitrary_panics() {
+        Dimension::arbitrary("[arb'U]").raise(2);
+    }
+
+    #[test]
+    #[should_panic(expected = "Can not divide")]
+    fn div_arbitrary_panics() {
+        let _ = Dimension::arbitrary("[arb'U]") / M;
+    }
 
     #[test]
     fn test_dimless() {
