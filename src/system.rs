@@ -90,6 +90,7 @@ where
         self.fill_in_chemical();
         self.fill_in_levels();
         self.fill_in_misc();
+        self.fill_in_infotech();
         // TODO call new table methods here
         self.system
     }
@@ -1823,6 +1824,23 @@ where
         );
     }
 
+    /// Units used in information technology: http://unitsofmeasure.org/ucum.html#infotech
+    fn fill_in_infotech(&mut self) {
+        self.insert_f(
+            "bit",
+            "bits",
+            "bit_s",
+            "BIT_S",
+            false,
+            Function::Ld,
+            "1",
+            "1",
+        );
+        self.insert_d("bit", "bit", "bit", "BIT", true, "1", "1");
+        self.insert_d("byte", "B", "By", "BY", true, "8", "bit");
+        self.insert_d("baud", "Bd", "Bd", "BD", true, "1", "/s");
+    }
+
     // TODO insert new tables here
 
     // choose the appropriate key (case sensitive or case insensitive)
@@ -2875,6 +2893,11 @@ mod test {
     #[test_case("2 [m/s2/Hz^(1/2)]", "4 m2/s3")]
     #[test_case("[NTU]", "1 1")]
     #[test_case("[FNU]", "1 1")]
+    #[test_case("8 bit_s", "256 1")]
+    #[test_case("bit", "1 1")]
+    #[test_case("By", "8 bit")]
+    #[test_case("Bd", "1 /s")]
+    #[test_case("kBy", "8000 bit")]
     // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();

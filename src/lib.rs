@@ -47,7 +47,7 @@
 //! + [x] [Table 19: Units used in Chemical and Biomedical Laboratories](http://unitsofmeasure.org/ucum.html#chemical)
 //! + [x] [Table 20: Levels](http://unitsofmeasure.org/ucum.html#levels)
 //! + [x] [Table 21: Miscellaneous Units](http://unitsofmeasure.org/ucum.html#misc)
-//! + [ ] [Table 22: Units used in Information Science and Technology](http://unitsofmeasure.org/ucum.html#infotech)
+//! + [x] [Table 22: Units used in Information Science and Technology](http://unitsofmeasure.org/ucum.html#infotech)
 //! + [ ] [Table 23: The special prefix symbols for powers of 2](http://unitsofmeasure.org/ucum.html#infopfx)
 //!
 //! ## Misc
@@ -239,6 +239,8 @@ mod test {
     #[test_case("100 1", "dB", 20.0)]
     #[test_case("10 W", "dB[W]", 10.0)]
     #[test_case("7.389056099 1", "Np", 2.0)]
+    #[test_case("1024 1", "bit_s", 10.0)]
+    #[test_case("1 kBy", "bit", 8000.0)]
     fn convert(txt: &str, unit: &str, exp: f64) {
         let system = UnitSystem::<f64>::default();
         let q = system.parse(txt).unwrap();
@@ -389,6 +391,8 @@ mod test {
     #[test_case("STR", "st")]
     #[test_case("[PSI]", "[psi]")]
     #[test_case("AO", "Ao")]
+    #[test_case("BY", "By")]
+    #[test_case("BIT", "bit")]
     fn case_insensitive(txt1: &str, txt2: &str) {
         let ci_system = UnitSystemFactory::<f64>::new()
             .case_sensitive(false)
