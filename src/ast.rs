@@ -114,21 +114,21 @@ impl<'a> AST<'a> {
         if let AST::Unit {
             label, exponent, ..
         } = self
+            && !label.is_empty()
+            && *exponent == 1
         {
-            if !label.is_empty() && *exponent == 1 {
-                let label_str: &str = from_utf8(label)
-                    .map_err(|_| located_error("invalid unit label", label, input))?;
-                // handle special unit correctly
-                let (pd, ud) = system
-                    .get_descriptions(label_str)
-                    .ok_or_else(|| located_error("unrecognized unit label", label, input))?;
-                let value: T = if let Some(pd) = pd {
-                    pd.value() * value
-                } else {
-                    value
-                };
-                return Ok(ud.make_quantity(value));
-            }
+            let label_str: &str =
+                from_utf8(label).map_err(|_| located_error("invalid unit label", label, input))?;
+            // handle special unit correctly
+            let (pd, ud) = system
+                .get_descriptions(label_str)
+                .ok_or_else(|| located_error("unrecognized unit label", label, input))?;
+            let value: T = if let Some(pd) = pd {
+                pd.value() * value
+            } else {
+                value
+            };
+            return Ok(ud.make_quantity(value));
         }
         let mut q = self.as_unit_quantity_in(system, input)?;
         q *= value;
