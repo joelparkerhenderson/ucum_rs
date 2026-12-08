@@ -48,7 +48,7 @@ where
 impl<T> UnitSystemFactory<T>
 where
     T: Add<T, Output = T> + Div<T, Output = T> + Mul<T, Output = T> + Sub<T, Output = T>,
-    T: Clone + From<i32> + FromStr + MulAssign + 'static,
+    T: Clone + From<i32> + FromStr + MulAssign + Real + 'static,
     <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
 {
     /// Make a default unit system supporting only the base and SI units.
@@ -189,7 +189,16 @@ where
         self.insert_m("siemens", "S", "S", "SIE", ohm_dim.inverted());
         let weber_dim = volt_dim * S;
         self.insert_k("weber", "Wb", "Wb", "WB", weber_dim);
-        self.insert_s("degree Celsius", "°C", "Cel", "CEL", K, Celsius::new());
+        self.insert_f(
+            "degree Celsius",
+            "°C",
+            "Cel",
+            "CEL",
+            true,
+            Function::Cel,
+            "1",
+            "K",
+        );
         self.insert_k("tesla", "T", "T", "T", weber_dim / (M * M));
         self.insert_k("henry", "H", "H", "H", weber_dim / ampere_dim);
         let lumen_dim = CD / (RAD * RAD);
@@ -1345,19 +1354,31 @@ where
         )
     }
 
-    #[inline]
-    // insert special unit
-    fn insert_s(
+    /// insert special unit, defined by a function and a base quantity (`value` times `unit`)
+    #[allow(clippy::too_many_arguments)]
+    fn insert_f(
         &mut self,
         name: &'static str,
         print: &'static str,
         cs: &'static str,
         ci: &'static str,
-        dimension: Dimension,
-        converter: Box<dyn Converter<T>>,
+        metric: bool,
+        function: Function,
+        value: &str,
+        unit: &str,
     ) {
-        let one = self.one.clone();
-        self.insert_r(name, print, cs, ci, one, dimension, true, Some(converter))
+        let base = self.define(value, unit);
+        let magnitude = base.magnitude();
+        self.insert_r(
+            name,
+            print,
+            cs,
+            ci,
+            magnitude,
+            base.dimension(),
+            metric,
+            Some(Box::new(function)),
+        )
     }
 
     /// insert unit defined as `value` times `unit`,
@@ -1571,7 +1592,7 @@ impl<T> UnitSystem<T> {
 impl<T> Default for UnitSystem<T>
 where
     T: Add<T, Output = T> + Div<T, Output = T> + Mul<T, Output = T> + Sub<T, Output = T>,
-    T: Clone + From<i32> + FromStr + MulAssign + 'static,
+    T: Clone + From<i32> + FromStr + MulAssign + Real + 'static,
     <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
 {
     fn default() -> Self {
@@ -1640,13 +1661,11 @@ impl<T> UnitDescription<T> {
     where
         T: Clone + Div<T, Output = T>,
     {
-        let factor = self.quantity.magnitude();
-        let value = if let Some(converter) = &self.converter {
-            converter.from_standard(standard)
-        } else {
-            standard
-        };
-        value / factor
+        let value = standard / self.quantity.magnitude();
+        match &self.converter {
+            Some(converter) => converter.from_standard(value),
+            None => value,
+        }
     }
 
     pub(crate) fn quantity(&self) -> Quantity<T>
@@ -1661,12 +1680,11 @@ impl<T> UnitDescription<T> {
         T: Clone + Mul<T, Output = T>,
     {
         let factor = self.quantity.magnitude();
-        if let Some(converter) = &self.converter {
-            let magnitude = converter.to_standard(factor * magnitude);
-            Quantity::new(magnitude, self.quantity.dimension())
-        } else {
-            Quantity::new(factor * magnitude, self.quantity.dimension())
-        }
+        let magnitude = match &self.converter {
+            Some(converter) => converter.to_standard(magnitude),
+            None => magnitude,
+        };
+        Quantity::new(factor * magnitude, self.quantity.dimension())
     }
 }
 
