@@ -2,55 +2,90 @@
 
 use std::error::Error;
 
+/// The type of the underlying causes attached to a [`UcumError`](./struct.UcumError.html).
+pub type Cause = Box<dyn Error + Send + Sync + 'static>;
+
 /// Error generated while parsing UCUM strings.
+///
+/// A `UcumError` owns a copy of the text it refers to,
+/// so it does not borrow the parsed string,
+/// and it is `Send + Sync + 'static`,
+/// so it can be propagated with `?` into `Box<dyn Error + Send + Sync>`
+/// (or similar types such as `anyhow::Error`).
+///
+/// The underlying cause, if any, is available through
+/// [`Error::source`](https://doc.rust-lang.org/std/error/trait.Error.html#method.source).
 #[derive(Debug)]
-pub struct UcumError<'a> {
+pub struct UcumError {
     message: &'static str,
-    txt: &'a [u8],
+    txt: Box<[u8]>,
     position: usize,
-    cause: Option<Box<dyn Error>>,
+    cause: Option<Cause>,
 }
 
-impl<'a> UcumError<'a> {
+impl UcumError {
     /// Build a new error with a given message, parsed string and position.
-    pub fn new(message: &'static str, txt: &'a [u8], position: usize) -> Self {
+    ///
+    /// # Panic
+    /// Panics if `position > txt.len()`.
+    pub fn new(message: &'static str, txt: &[u8], position: usize) -> Self {
         assert!(position <= txt.len());
         UcumError {
             message,
-            txt,
+            txt: txt.into(),
             position,
             cause: None,
         }
     }
 
-    /// Add parsed string and position to an existing `UcumError`.
-    pub fn at_location(mut self, txt: &'a [u8], position: usize) -> Self {
+    /// Add parsed string and position to an existing `UcumError`,
+    /// unless it already has a location.
+    ///
+    /// # Panic
+    /// Panics if `position > txt.len()`.
+    pub fn at_location(mut self, txt: &[u8], position: usize) -> Self {
         if self.txt.is_empty() {
-            self.txt = txt;
+            assert!(position <= txt.len());
+            self.txt = txt.into();
             self.position = position;
         }
         self
     }
 
     /// Add a cause error to an existing `UcumError`.
-    pub fn with_cause(mut self, cause: Box<dyn Error>) -> Self {
+    pub fn with_cause(mut self, cause: Cause) -> Self {
         self.cause = Some(cause);
         self
     }
+
+    /// The error message.
+    pub fn message(&self) -> &'static str {
+        self.message
+    }
+
+    /// The text in which the error occurred (empty if unknown).
+    pub fn text(&self) -> &[u8] {
+        &self.txt
+    }
+
+    /// The byte position of the error in [`text`](#method.text).
+    pub fn position(&self) -> usize {
+        self.position
+    }
 }
 
-impl From<&'static str> for UcumError<'_> {
+impl From<&'static str> for UcumError {
     fn from(message: &'static str) -> Self {
         UcumError {
             message,
-            txt: &b""[..],
+            txt: Box::default(),
             position: 0,
             cause: None,
         }
     }
 }
 
-impl std::fmt::Display for UcumError<'_> {
+impl std::fmt::Display for UcumError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         if self.txt.is_empty() {
             write!(f, "UcumError: {}", self.message)?;
@@ -69,38 +104,67 @@ impl std::fmt::Display for UcumError<'_> {
             let spaces = " ".repeat(prefix.len() + self.position.min(10));
             writeln!(f, "{}^", spaces)?;
         }
-        if let Some(cause) = &self.cause {
-            writeln!(f, "\ncaused by:\n{}", cause)?;
-        }
         Ok(())
     }
 }
 
-impl Error for UcumError<'_> {}
-
-/// Extend `Result<_, UcumError>` with methods to enrich the error.
-pub trait ResultExt<'a> {
-    /// See [`UcumError::at_location`](./struct.UcumError.html#method.at_location)
-    fn at_location(self, txt: &'a [u8], position: usize) -> Self;
-    /// See [`UcumError::with_cause`](./struct.UcumError.html#method.with_cause)
-    fn with_cause(self, cause: Box<dyn Error>) -> Self;
+impl Error for UcumError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        self.cause.as_deref().map(|c| c as &(dyn Error + 'static))
+    }
 }
 
-impl<'a, T> ResultExt<'a> for Result<T, UcumError<'a>> {
-    fn at_location(self, txt: &'a [u8], position: usize) -> Self {
+/// Extend `Result<_, UcumError>` with methods to enrich the error.
+pub trait ResultExt {
+    /// See [`UcumError::at_location`](./struct.UcumError.html#method.at_location)
+    fn at_location(self, txt: &[u8], position: usize) -> Self;
+    /// See [`UcumError::with_cause`](./struct.UcumError.html#method.with_cause)
+    fn with_cause(self, cause: Cause) -> Self;
+}
+
+impl<T> ResultExt for Result<T, UcumError> {
+    fn at_location(self, txt: &[u8], position: usize) -> Self {
         self.map_err(|e| e.at_location(txt, position))
     }
-    fn with_cause(self, cause: Box<dyn Error>) -> Self {
+    fn with_cause(self, cause: Cause) -> Self {
         self.map_err(|e| e.with_cause(cause))
     }
 }
 
 /// Type alias for result whose error type is [`UcumError`](./struct.UcumError.html).
-pub type UcumResult<'a, T> = std::result::Result<T, UcumError<'a>>;
+pub type UcumResult<T> = std::result::Result<T, UcumError>;
 
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn error_is_send_sync_static() {
+        fn check<E: Error + Send + Sync + 'static>() {}
+        check::<UcumError>();
+    }
+
+    #[test]
+    fn owned_and_boxable() -> Result<(), Box<dyn Error + Send + Sync>> {
+        fn parse_temporary() -> Result<(), Box<dyn Error + Send + Sync>> {
+            let txt = String::from("abc");
+            Err(UcumError::new("unexpected token", txt.as_bytes(), 1))?
+        }
+        let err = parse_temporary().unwrap_err();
+        let err = err.downcast::<UcumError>().unwrap();
+        assert_eq!(err.message(), "unexpected token");
+        assert_eq!(err.text(), b"abc");
+        assert_eq!(err.position(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn source() {
+        let cause = "x".parse::<i8>().unwrap_err();
+        let err = UcumError::new("invalid exponent", b"mx", 1).with_cause(Box::new(cause));
+        assert!(err.source().unwrap().is::<std::num::ParseIntError>());
+        assert!(UcumError::from("no cause").source().is_none());
+    }
 
     #[test]
     fn display_no_txt() {

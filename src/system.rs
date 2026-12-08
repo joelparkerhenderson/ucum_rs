@@ -672,7 +672,7 @@ where
 impl<T> UnitSystem<T> {
     // public methods
 
-    pub fn parse<'t>(&self, txt: &'t str) -> UcumResult<'t, Quantity<T>>
+    pub fn parse(&self, txt: &str) -> UcumResult<Quantity<T>>
     where
         T: Clone
             + Div<T, Output = T>
@@ -681,12 +681,12 @@ impl<T> UnitSystem<T> {
             + FromStr
             + Mul<T, Output = T>
             + MulAssign,
-        <T as FromStr>::Err: std::error::Error + 'static,
+        <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
     {
         self.parse_bytes(txt.as_bytes())
     }
 
-    pub fn parse_bytes<'t>(&self, txt: &'t [u8]) -> UcumResult<'t, Quantity<T>>
+    pub fn parse_bytes(&self, txt: &[u8]) -> UcumResult<Quantity<T>>
     where
         T: Clone
             + Div<T, Output = T>
@@ -695,7 +695,7 @@ impl<T> UnitSystem<T> {
             + FromStr
             + Mul<T, Output = T>
             + MulAssign,
-        <T as FromStr>::Err: std::error::Error + 'static,
+        <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
     {
         self.parser(txt).parse_value()
     }
