@@ -46,7 +46,7 @@
 //! + [x] [Table 18: Units Used Predominantly in Clinical Medicine](http://unitsofmeasure.org/ucum.html#clinical)
 //! + [x] [Table 19: Units used in Chemical and Biomedical Laboratories](http://unitsofmeasure.org/ucum.html#chemical)
 //! + [x] [Table 20: Levels](http://unitsofmeasure.org/ucum.html#levels)
-//! + [ ] [Table 21: Miscellaneous Units](http://unitsofmeasure.org/ucum.html#misc)
+//! + [x] [Table 21: Miscellaneous Units](http://unitsofmeasure.org/ucum.html#misc)
 //! + [ ] [Table 22: Units used in Information Science and Technology](http://unitsofmeasure.org/ucum.html#infotech)
 //! + [ ] [Table 23: The special prefix symbols for powers of 2](http://unitsofmeasure.org/ucum.html#infopfx)
 //!
@@ -386,6 +386,9 @@ mod test {
     #[test_case("[ARB'U]", "[arb'U]")]
     #[test_case("NEP", "Np")]
     #[test_case("DB[SPL]", "dB[SPL]")]
+    #[test_case("STR", "st")]
+    #[test_case("[PSI]", "[psi]")]
+    #[test_case("AO", "Ao")]
     fn case_insensitive(txt1: &str, txt2: &str) {
         let ci_system = UnitSystemFactory::<f64>::new()
             .case_sensitive(false)

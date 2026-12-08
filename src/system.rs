@@ -89,6 +89,7 @@ where
         self.fill_in_clinical();
         self.fill_in_chemical();
         self.fill_in_levels();
+        self.fill_in_misc();
         // TODO call new table methods here
         self.system
     }
@@ -1745,6 +1746,83 @@ where
         );
     }
 
+    /// Miscellaneous units: http://unitsofmeasure.org/ucum.html#misc
+    fn fill_in_misc(&mut self) {
+        self.insert_d("stere", "st", "st", "STR", true, "1", "m3");
+        self.insert_d("Ångström", "Å", "Ao", "AO", false, "0.1", "nm");
+        self.insert_d("barn", "b", "b", "BRN", false, "100", "fm2");
+        self.insert_d(
+            "technical atmosphere",
+            "at",
+            "att",
+            "ATT",
+            false,
+            "1",
+            "kgf/cm2",
+        );
+        self.insert_d("mho", "mho", "mho", "MHO", true, "1", "S");
+        self.insert_d(
+            "pound per square inch",
+            "psi",
+            "[psi]",
+            "[PSI]",
+            false,
+            "1",
+            "[lbf_av]/[in_i]2",
+        );
+        self.insert_d("circle", "circ", "circ", "CIRC", false, "2", "[pi].rad");
+        self.insert_d("sphere", "sph", "sph", "SPH", false, "4", "[pi].sr");
+        self.insert_d(
+            "metric carat",
+            "ctm",
+            "[car_m]",
+            "[CAR_M]",
+            false,
+            "2e-1",
+            "g",
+        );
+        self.insert_d(
+            "carat of gold alloys",
+            "ct Au",
+            "[car_Au]",
+            "[CAR_AU]",
+            false,
+            "1",
+            "/24",
+        );
+        self.insert_d(
+            "Smoot", "[smoot]", "[smoot]", "[SMOOT]", false, "67", "[in_i]",
+        );
+        self.insert_f(
+            "meter per square seconds per square root of hertz",
+            "[m/s2/Hz^(1/2)]",
+            "[m/s2/Hz^(1/2)]",
+            "[M/S2/HZ^(1/2)]",
+            false,
+            Function::Sqrt,
+            "1",
+            "m2/s4/Hz",
+        );
+        self.insert_d(
+            "Nephelometric Turbidity Unit",
+            "[NTU]",
+            "[NTU]",
+            "[NTU]",
+            false,
+            "1",
+            "1",
+        );
+        self.insert_d(
+            "Formazin Nephelometric Unit",
+            "[FNU]",
+            "[FNU]",
+            "[FNU]",
+            false,
+            "1",
+            "1",
+        );
+    }
+
     // TODO insert new tables here
 
     // choose the appropriate key (case sensitive or case insensitive)
@@ -2783,6 +2861,20 @@ mod test {
     #[test_case("6 B[10.nV]", "10 uV")]
     #[test_case("3 B[W]", "1000 W")]
     #[test_case("3 B[kW]", "1 MW")]
+    #[test_case("st", "1 m3")]
+    #[test_case("Ao", "1e-10 m")]
+    #[test_case("b", "1e-28 m2")]
+    #[test_case("att", "98066.5 Pa")]
+    #[test_case("mho", "1 S")]
+    #[test_case("[psi]", "6894.75729317 Pa")]
+    #[test_case("circ", "6.28318530718 rad")]
+    #[test_case("sph", "12.5663706144 sr")]
+    #[test_case("[car_m]", "0.2 g")]
+    #[test_case("[car_Au]", "0.0416666666667 1")]
+    #[test_case("[smoot]", "1.7018 m")]
+    #[test_case("2 [m/s2/Hz^(1/2)]", "4 m2/s3")]
+    #[test_case("[NTU]", "1 1")]
+    #[test_case("[FNU]", "1 1")]
     // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();
