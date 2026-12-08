@@ -83,6 +83,7 @@ where
         self.fill_in_brit_volumes();
         self.fill_in_avoirdupois();
         self.fill_in_troy();
+        self.fill_in_apothecaries();
         // TODO call new table methods here
         self.system
     }
@@ -1094,6 +1095,31 @@ where
         );
     }
 
+    /// Apothecaries' weights: http://unitsofmeasure.org/ucum.html#apoth
+    fn fill_in_apothecaries(&mut self) {
+        self.insert_d(
+            "scruple", "[sc_ap]", "[sc_ap]", "[SC_AP]", false, "20", "[gr]",
+        );
+        self.insert_d(
+            "dram", "[dr_ap]", "[dr_ap]", "[DR_AP]", false, "3", "[sc_ap]",
+        );
+        self.insert_d(
+            "ounce", "[oz_ap]", "[oz_ap]", "[OZ_AP]", false, "8", "[dr_ap]",
+        );
+        self.insert_d(
+            "pound", "[lb_ap]", "[lb_ap]", "[LB_AP]", false, "12", "[oz_ap]",
+        );
+        self.insert_d(
+            "metric ounce",
+            "[oz_m]",
+            "[oz_m]",
+            "[OZ_M]",
+            false,
+            "28",
+            "g",
+        );
+    }
+
     // TODO insert new tables here
 
     // choose the appropriate key (case sensitive or case insensitive)
@@ -2022,6 +2048,11 @@ mod test {
     #[test_case("[pwt_tr]", "1.55517384 g")]
     #[test_case("[oz_tr]", "31.1034768 g")]
     #[test_case("[lb_tr]", "373.2417216 g")]
+    #[test_case("[sc_ap]", "1.2959782 g")]
+    #[test_case("[dr_ap]", "3.8879346 g")]
+    #[test_case("[oz_ap]", "31.1034768 g")]
+    #[test_case("[lb_ap]", "373.2417216 g")]
+    #[test_case("[oz_m]", "28 g")]
     // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();
