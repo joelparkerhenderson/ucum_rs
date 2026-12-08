@@ -81,6 +81,7 @@ where
         self.fill_in_brit_lengths();
         self.fill_in_us_volumes();
         self.fill_in_brit_volumes();
+        self.fill_in_avoirdupois();
         // TODO call new table methods here
         self.system
     }
@@ -1004,6 +1005,75 @@ where
         );
     }
 
+    /// Avoirdupois weights: http://unitsofmeasure.org/ucum.html#avoirdupois
+    fn fill_in_avoirdupois(&mut self) {
+        self.insert_d("grain", "[gr]", "[gr]", "[GR]", false, "64.79891", "mg");
+        self.insert_d("pound", "lb", "[lb_av]", "[LB_AV]", false, "7000", "[gr]");
+        self.insert_d(
+            "ounce",
+            "oz",
+            "[oz_av]",
+            "[OZ_AV]",
+            false,
+            "1",
+            "[lb_av]/16",
+        );
+        self.insert_d(
+            "dram",
+            "[dr_av]",
+            "[dr_av]",
+            "[DR_AV]",
+            false,
+            "1",
+            "[oz_av]/16",
+        );
+        self.insert_d(
+            "short hundredweight",
+            "[scwt_av]",
+            "[scwt_av]",
+            "[SCWT_AV]",
+            false,
+            "100",
+            "[lb_av]",
+        );
+        self.insert_d(
+            "long hundredweight",
+            "[lcwt_av]",
+            "[lcwt_av]",
+            "[LCWT_AV]",
+            false,
+            "112",
+            "[lb_av]",
+        );
+        self.insert_d(
+            "short ton",
+            "[ston_av]",
+            "[ston_av]",
+            "[STON_AV]",
+            false,
+            "20",
+            "[scwt_av]",
+        );
+        self.insert_d(
+            "long ton",
+            "[lton_av]",
+            "[lton_av]",
+            "[LTON_AV]",
+            false,
+            "20",
+            "[lcwt_av]",
+        );
+        self.insert_d(
+            "stone",
+            "[stone_av]",
+            "[stone_av]",
+            "[STONE_AV]",
+            false,
+            "14",
+            "[lb_av]",
+        );
+    }
+
     // TODO insert new tables here
 
     // choose the appropriate key (case sensitive or case insensitive)
@@ -1822,7 +1892,6 @@ mod test {
     #[test_case("[ly]", "1 [c].a_j")]
     #[test_case("gf", "1 g.[g]")]
     #[test_case("[lbf_av]", "453.59237 gf")]
-    // #[test_case("[lbf_av]", "1 [lb_av].[g]")] // TODO uncomment when lb_av is defined
     // Table 7: CGS units
     // https://ucum.org/ucum.html#cgs
     #[test_case("Ky", "1 cm-1")]
@@ -1920,6 +1989,16 @@ mod test {
     #[test_case("[foz_br]", "28.4130625 mL")]
     #[test_case("[fdr_br]", "3.5516328125 mL")]
     #[test_case("[min_br]", "0.0591938802083 mL")]
+    #[test_case("[gr]", "64.79891 mg")]
+    #[test_case("[lb_av]", "453.59237 g")]
+    #[test_case("[oz_av]", "28.349523125 g")]
+    #[test_case("[dr_av]", "1.7718451953125 g")]
+    #[test_case("[scwt_av]", "45.359237 kg")]
+    #[test_case("[lcwt_av]", "50.80234544 kg")]
+    #[test_case("[ston_av]", "907.18474 kg")]
+    #[test_case("[lton_av]", "1016.0469088 kg")]
+    #[test_case("[stone_av]", "6.35029318 kg")]
+    #[test_case("[lbf_av]", "1 [lb_av].[g]")]
     // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();
