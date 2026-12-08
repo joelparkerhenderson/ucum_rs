@@ -77,6 +77,7 @@ where
         self.fill_in_natural_units();
         self.fill_in_cgs();
         self.fill_in_intcust();
+        self.fill_in_us_lengths();
         // TODO call new table methods here
         self.system
     }
@@ -605,6 +606,99 @@ where
             "[pi]/4.[mil_i]2",
         );
         self.insert_d("hand", "hd", "[hd_i]", "[HD_I]", false, "4", "[in_i]");
+    }
+
+    /// Older U.S. "survey" lengths: http://unitsofmeasure.org/ucum.html#us-lengths
+    fn fill_in_us_lengths(&mut self) {
+        self.insert_d(
+            "foot", "ftus", "[ft_us]", "[FT_US]", false, "1200", "m/3937",
+        );
+        self.insert_d(
+            "yard", "[yd_us]", "[yd_us]", "[YD_US]", false, "3", "[ft_us]",
+        );
+        self.insert_d(
+            "inch",
+            "[in_us]",
+            "[in_us]",
+            "[IN_US]",
+            false,
+            "1",
+            "[ft_us]/12",
+        );
+        self.insert_d(
+            "rod", "[rd_us]", "[rd_us]", "[RD_US]", false, "16.5", "[ft_us]",
+        );
+        self.insert_d(
+            "Gunter's chain",
+            "[ch_us]",
+            "[ch_us]",
+            "[CH_US]",
+            false,
+            "4",
+            "[rd_us]",
+        );
+        self.insert_d(
+            "link for Gunter's chain",
+            "[lk_us]",
+            "[lk_us]",
+            "[LK_US]",
+            false,
+            "1",
+            "[ch_us]/100",
+        );
+        self.insert_d(
+            "Ramden's chain",
+            "[rch_us]",
+            "[rch_us]",
+            "[RCH_US]",
+            false,
+            "100",
+            "[ft_us]",
+        );
+        self.insert_d(
+            "link for Ramden's chain",
+            "[rlk_us]",
+            "[rlk_us]",
+            "[RLK_US]",
+            false,
+            "1",
+            "[rch_us]/100",
+        );
+        self.insert_d(
+            "fathom", "[fth_us]", "[fth_us]", "[FTH_US]", false, "6", "[ft_us]",
+        );
+        self.insert_d(
+            "furlong", "[fur_us]", "[fur_us]", "[FUR_US]", false, "40", "[rd_us]",
+        );
+        self.insert_d(
+            "mile", "[mi_us]", "[mi_us]", "[MI_US]", false, "8", "[fur_us]",
+        );
+        self.insert_d(
+            "acre", "[acr_us]", "[acr_us]", "[ACR_US]", false, "160", "[rd_us]2",
+        );
+        self.insert_d(
+            "square rod",
+            "[srd_us]",
+            "[srd_us]",
+            "[SRD_US]",
+            false,
+            "1",
+            "[rd_us]2",
+        );
+        self.insert_d(
+            "square mile",
+            "[smi_us]",
+            "[smi_us]",
+            "[SMI_US]",
+            false,
+            "1",
+            "[mi_us]2",
+        );
+        self.insert_d("section", "[sct]", "[sct]", "[SCT]", false, "1", "[mi_us]2");
+        self.insert_d("township", "[twp]", "[twp]", "[TWP]", false, "36", "[sct]");
+        self.insert_d(
+            "mil", "[mil_us]", "[mil_us]", "[MIL_US]", false, "1e-3", "[in_us]",
+        );
     }
 
     // TODO insert new tables here
@@ -1464,6 +1558,23 @@ mod test {
     #[test_case("[mil_i]", "25.4 um")]
     #[test_case("[cml_i]", "5.0670748e-10 m2")]
     #[test_case("[hd_i]", "10.16 cm")]
+    #[test_case("[ft_us]", "0.3048006096 m")]
+    #[test_case("[yd_us]", "0.9144018288 m")]
+    #[test_case("[in_us]", "2.54000508 cm")]
+    #[test_case("[rd_us]", "5.0292100584 m")]
+    #[test_case("[ch_us]", "20.1168402337 m")]
+    #[test_case("[lk_us]", "0.201168402337 m")]
+    #[test_case("[rch_us]", "30.48006096 m")]
+    #[test_case("[rlk_us]", "0.3048006096 m")]
+    #[test_case("[fth_us]", "1.8288036576 m")]
+    #[test_case("[fur_us]", "201.168402337 m")]
+    #[test_case("[mi_us]", "1609.34721869 m")]
+    #[test_case("[acr_us]", "4046.87260987 m2")]
+    #[test_case("[srd_us]", "25.2929538117 m2")]
+    #[test_case("[smi_us]", "2.58999847 km2")]
+    #[test_case("[sct]", "2.58999847 km2")]
+    #[test_case("[twp]", "93.2399449 km2")]
+    #[test_case("[mil_us]", "25.4000508 um")]
     // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();
