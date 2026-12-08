@@ -80,6 +80,7 @@ where
         self.fill_in_us_lengths();
         self.fill_in_brit_lengths();
         self.fill_in_us_volumes();
+        self.fill_in_brit_volumes();
         // TODO call new table methods here
         self.system
     }
@@ -933,6 +934,73 @@ where
             false,
             "15",
             "mL",
+        );
+    }
+
+    /// British Imperial volumes: http://unitsofmeasure.org/ucum.html#brit-volumes
+    fn fill_in_brit_volumes(&mut self) {
+        self.insert_d(
+            "gallon", "[gal_br]", "[gal_br]", "[GAL_BR]", false, "4.54609", "l",
+        );
+        self.insert_d(
+            "peck", "[pk_br]", "[pk_br]", "[PK_BR]", false, "2", "[gal_br]",
+        );
+        self.insert_d(
+            "bushel", "[bu_br]", "[bu_br]", "[BU_BR]", false, "4", "[pk_br]",
+        );
+        self.insert_d(
+            "quart",
+            "[qt_br]",
+            "[qt_br]",
+            "[QT_BR]",
+            false,
+            "1",
+            "[gal_br]/4",
+        );
+        self.insert_d(
+            "pint",
+            "[pt_br]",
+            "[pt_br]",
+            "[PT_BR]",
+            false,
+            "1",
+            "[qt_br]/2",
+        );
+        self.insert_d(
+            "gill",
+            "[gil_br]",
+            "[gil_br]",
+            "[GIL_BR]",
+            false,
+            "1",
+            "[pt_br]/4",
+        );
+        self.insert_d(
+            "fluid ounce",
+            "[foz_br]",
+            "[foz_br]",
+            "[FOZ_BR]",
+            false,
+            "1",
+            "[gil_br]/5",
+        );
+        self.insert_d(
+            "fluid dram",
+            "[fdr_br]",
+            "[fdr_br]",
+            "[FDR_BR]",
+            false,
+            "1",
+            "[foz_br]/8",
+        );
+        self.insert_d(
+            "minim",
+            "[min_br]",
+            "[min_br]",
+            "[MIN_BR]",
+            false,
+            "1",
+            "[fdr_br]/60",
         );
     }
 
@@ -1843,6 +1911,15 @@ mod test {
     #[test_case("[cup_m]", "240 mL")]
     #[test_case("[tsp_m]", "5 mL")]
     #[test_case("[tbs_m]", "15 mL")]
+    #[test_case("[gal_br]", "4.54609 L")]
+    #[test_case("[pk_br]", "9.09218 L")]
+    #[test_case("[bu_br]", "36.36872 L")]
+    #[test_case("[qt_br]", "1.1365225 L")]
+    #[test_case("[pt_br]", "0.56826125 L")]
+    #[test_case("[gil_br]", "0.1420653125 L")]
+    #[test_case("[foz_br]", "28.4130625 mL")]
+    #[test_case("[fdr_br]", "3.5516328125 mL")]
+    #[test_case("[min_br]", "0.0591938802083 mL")]
     // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();
