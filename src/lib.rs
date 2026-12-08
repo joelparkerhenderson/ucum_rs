@@ -1,7 +1,8 @@
 //! UCUM is the [Unified Code for Units of Measure](https://unitsofmeasure.org/).
 //!
-//! This crate is a (partial) implementation of the revision 442 of the
-//! [UCUM specification](http://unitsofmeasure.org/ucum.html).
+//! This crate is an implementation of the
+//! [UCUM specification](http://unitsofmeasure.org/ucum.html), version 2.2.
+//! It is checked against all the units and prefixes of `ucum-essence.xml`.
 //!
 //! # Quick start
 //! ```
@@ -52,11 +53,15 @@
 //!
 //! ## Misc
 //!
-//! + [ ] Full crate documentation
+//! + [x] Full crate documentation
 
-// uncomment this find missing documentations
-//#![deny(missing_docs)]
+#![deny(missing_docs)]
 #![forbid(unsafe_code)]
+
+/// Check that the examples of the README compile and run.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
 
 use std::ops::{Add, Div, Mul, MulAssign, Sub};
 use std::str::FromStr;

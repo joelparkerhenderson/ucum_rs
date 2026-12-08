@@ -25,25 +25,38 @@ fn combination_error(lhs: Dimension, rhs: Dimension) -> UcumError {
 /// is not meaningful.
 const SPECIAL_UNIT_ERROR: &str = "special unit cannot be combined with other units or exponents";
 
+/// The abstract syntax tree of a UCUM unit term, as produced by the [`Parser`].
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub enum AST<'a> {
+    /// A numeric factor, e.g. `10*3` or `1000` (kept as text, parsed when evaluated).
     Factor(&'a str),
+    /// A (possibly prefixed) unit symbol, raised to some exponent, e.g. `km2`.
     Unit {
+        /// The symbol of the unit, including its prefix, if any.
         label: &'a [u8],
+        /// The exponent of the unit (1 if not specified).
         exponent: i8,
+        /// The annotation in curly braces following the unit, if any (it has no effect on the semantics).
         annotation: Option<&'a [u8]>,
     },
+    /// The product of two terms (`lhs.rhs`).
     Product(Box<AST<'a>>, Box<AST<'a>>),
+    /// The division of two terms (`lhs/rhs`).
     Division(Box<AST<'a>>, Box<AST<'a>>),
 }
 
 impl<'a> AST<'a> {
+    /// Build a boxed [`AST::Factor`].
+    ///
+    /// # Panics
+    /// Panics if `txt` is not ASCII.
     pub fn factor(txt: &[u8]) -> Box<AST<'_>> {
         assert!(txt.is_ascii(), "factor must be ASCII");
         let txt: &str = from_utf8(txt).expect("ASCII is valid UTF-8");
         Box::new(AST::Factor(txt))
     }
 
+    /// Build a boxed [`AST::Unit`].
     pub fn unit(label: &'a [u8], exponent: i8, annotation: Option<&'a [u8]>) -> Box<AST<'a>> {
         Box::new(AST::Unit {
             label,
@@ -52,10 +65,12 @@ impl<'a> AST<'a> {
         })
     }
 
+    /// Build a boxed [`AST::Product`].
     pub fn product(lhs: Box<AST<'a>>, rhs: Box<AST<'a>>) -> Box<AST<'a>> {
         Box::new(AST::Product(lhs, rhs))
     }
 
+    /// Build a boxed [`AST::Division`].
     pub fn division(lhs: Box<AST<'a>>, rhs: Box<AST<'a>>) -> Box<AST<'a>> {
         Box::new(AST::Division(lhs, rhs))
     }
