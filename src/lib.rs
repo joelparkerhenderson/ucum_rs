@@ -48,7 +48,7 @@
 //! + [x] [Table 20: Levels](http://unitsofmeasure.org/ucum.html#levels)
 //! + [x] [Table 21: Miscellaneous Units](http://unitsofmeasure.org/ucum.html#misc)
 //! + [x] [Table 22: Units used in Information Science and Technology](http://unitsofmeasure.org/ucum.html#infotech)
-//! + [ ] [Table 23: The special prefix symbols for powers of 2](http://unitsofmeasure.org/ucum.html#infopfx)
+//! + [x] [Table 23: The special prefix symbols for powers of 2](http://unitsofmeasure.org/ucum.html#infopfx)
 //!
 //! ## Misc
 //!
@@ -393,6 +393,8 @@ mod test {
     #[test_case("AO", "Ao")]
     #[test_case("BY", "By")]
     #[test_case("BIT", "bit")]
+    #[test_case("KIBBY", "KiBy")]
+    #[test_case("MIBBIT", "Mibit")]
     fn case_insensitive(txt1: &str, txt2: &str) {
         let ci_system = UnitSystemFactory::<f64>::new()
             .case_sensitive(false)

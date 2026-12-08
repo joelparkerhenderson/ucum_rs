@@ -70,6 +70,7 @@ where
 
     pub fn build(mut self) -> UnitSystem<T> {
         self.fill_in_std_prefixes();
+        self.fill_in_info_prefixes();
         self.fill_in_base();
         self.fill_in_dimensionless();
         self.fill_in_si();
@@ -1841,6 +1842,14 @@ where
         self.insert_d("baud", "Bd", "Bd", "BD", true, "1", "/s");
     }
 
+    /// The special prefix symbols for powers of 2: http://unitsofmeasure.org/ucum.html#infopfx
+    fn fill_in_info_prefixes(&mut self) {
+        self.insert_p("kibi", "Ki", "Ki", "KIB", conv("1024"));
+        self.insert_p("mebi", "Mi", "Mi", "MIB", conv("1048576"));
+        self.insert_p("gibi", "Gi", "Gi", "GIB", conv("1073741824"));
+        self.insert_p("tebi", "Ti", "Ti", "TIB", conv("1099511627776"));
+    }
+
     // TODO insert new tables here
 
     // choose the appropriate key (case sensitive or case insensitive)
@@ -2898,6 +2907,10 @@ mod test {
     #[test_case("By", "8 bit")]
     #[test_case("Bd", "1 /s")]
     #[test_case("kBy", "8000 bit")]
+    #[test_case("KiBy", "1024 By")]
+    #[test_case("MiBy", "1048576 By")]
+    #[test_case("Gibit", "1073741824 bit")]
+    #[test_case("TiBy", "1099511627776 By")]
     // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();
