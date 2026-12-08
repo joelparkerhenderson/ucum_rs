@@ -82,6 +82,7 @@ where
         self.fill_in_us_volumes();
         self.fill_in_brit_volumes();
         self.fill_in_avoirdupois();
+        self.fill_in_troy();
         // TODO call new table methods here
         self.system
     }
@@ -1074,6 +1075,25 @@ where
         );
     }
 
+    /// Troy weights: http://unitsofmeasure.org/ucum.html#troy
+    fn fill_in_troy(&mut self) {
+        self.insert_d(
+            "pennyweight",
+            "[pwt_tr]",
+            "[pwt_tr]",
+            "[PWT_TR]",
+            false,
+            "24",
+            "[gr]",
+        );
+        self.insert_d(
+            "ounce", "[oz_tr]", "[oz_tr]", "[OZ_TR]", false, "20", "[pwt_tr]",
+        );
+        self.insert_d(
+            "pound", "[lb_tr]", "[lb_tr]", "[LB_TR]", false, "12", "[oz_tr]",
+        );
+    }
+
     // TODO insert new tables here
 
     // choose the appropriate key (case sensitive or case insensitive)
@@ -1999,6 +2019,9 @@ mod test {
     #[test_case("[lton_av]", "1016.0469088 kg")]
     #[test_case("[stone_av]", "6.35029318 kg")]
     #[test_case("[lbf_av]", "1 [lb_av].[g]")]
+    #[test_case("[pwt_tr]", "1.55517384 g")]
+    #[test_case("[oz_tr]", "31.1034768 g")]
+    #[test_case("[lb_tr]", "373.2417216 g")]
     // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();

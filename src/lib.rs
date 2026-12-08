@@ -39,7 +39,7 @@
 //! + [x] [Table 11: U.S. volumes including so called “dry measures”](http://unitsofmeasure.org/ucum.html#us-volumes)
 //! + [x] [Table 12: British Imperial volumes](http://unitsofmeasure.org/ucum.html#brit-volumes)
 //! + [x] [Table 13: Avoirdupois weights](http://unitsofmeasure.org/ucum.html#avoirdupois)
-//! + [ ] [Table 14: Troy weights](http://unitsofmeasure.org/ucum.html#troy)
+//! + [x] [Table 14: Troy weights](http://unitsofmeasure.org/ucum.html#troy)
 //! + [ ] [Table 15: Apothecaries' weights](http://unitsofmeasure.org/ucum.html#apoth)
 //! + [ ] [Table 16: Units used in typesetting](http://unitsofmeasure.org/ucum.html#typeset)
 //! + [ ] [Table 17: Other Units for Heat and Temperature](http://unitsofmeasure.org/ucum.html#heat)
@@ -310,6 +310,7 @@ mod test {
     #[test_case("[GAL_US]", "[gal_us]")]
     #[test_case("[GAL_BR]", "[gal_br]")]
     #[test_case("[LB_AV]", "[lb_av]")]
+    #[test_case("[OZ_TR]", "[oz_tr]")]
     fn case_insensitive(txt1: &str, txt2: &str) {
         let ci_system = UnitSystemFactory::<f64>::new()
             .case_sensitive(false)
