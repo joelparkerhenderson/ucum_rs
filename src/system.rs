@@ -730,7 +730,7 @@ impl<T> UnitSystem<T> {
     pub fn get_descriptions<'s>(
         &'s self,
         prefixed_unit: &'s str,
-    ) -> Option<(Option<&PrefixDescription<T>>, &UnitDescription<T>)> {
+    ) -> Option<(Option<&'s PrefixDescription<T>>, &'s UnitDescription<T>)> {
         if prefixed_unit.is_empty() {
             return None;
         }

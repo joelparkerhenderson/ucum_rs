@@ -3,7 +3,8 @@ name = "ucum"
 description = "Implementation of the Unified Code for Units of Measures (UCUM)"
 version = "0.1.0"
 authors = ["Pierre-Antoine Champin <pchampin@liris.cnrs.fr>"]
-edition = "2018"
+edition = "2021"
+rust-version = "1.56"
 repository = "https://github.com/pchampin/ucum_rs"
 documentation = "https://docs.rs/ucum"
 readme = "./README.md"
@@ -13,4 +14,4 @@ keywords = ["ucum", "unit", "measure", "parser"]
 [dependencies]
 
 [dev-dependencies]
-test-case = "2.1.1"
+test-case = "3.3"

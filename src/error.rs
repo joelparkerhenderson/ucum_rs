@@ -56,11 +56,7 @@ impl std::fmt::Display for UcumError<'_> {
             write!(f, "UcumError: {}", self.message)?;
         } else {
             writeln!(f, "UcumError at {}: {}", self.position, self.message)?;
-            let inf = if self.position < 10 {
-                0
-            } else {
-                self.position - 10
-            };
+            let inf = self.position.saturating_sub(10);
             let sup = if self.txt.len() < self.position + 10 {
                 self.txt.len()
             } else {

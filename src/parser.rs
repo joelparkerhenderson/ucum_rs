@@ -1,6 +1,6 @@
 //! Parser for UCUM units and UCUM quantities (i.e. value + unit).
 //!
-//! See http://unitsofmeasure.org/ucum.html#section-Grammar-of-Units-and-Unit-Terms.
+//! See <http://unitsofmeasure.org/ucum.html#section-Grammar-of-Units-and-Unit-Terms>.
 //!
 //! Such a parser is usually used transparently through
 //! [`UnitSystem.parse`](../system/struct.UnitSystem.html#method.parse)
@@ -32,12 +32,12 @@
 //! * [`parse_value()`](./struct.Parser.html#method.parse_value):
 //!   parse the underlying text,
 //!   expecting a value followed by a unit, and returns the corresponding
-//!   [`Quantity`](../quantity/struct.Quantity.html).
+//!   [`Quantity`].
 //!
 //! * [`parse_unit()`](./struct.Parser.html#method.parse_unit):
 //!   parse the underlying text,
 //!   expecting a single unit (*not* preceded by a value), and returns the corresponding
-//!   [`Quantity`](../quantity/struct.Quantity.html).
+//!   [`Quantity`].
 //!
 //! * [`parse_to_ast()`](./struct.Parser.html#method.parse_value):
 //!   parse the underlying text,
@@ -419,7 +419,7 @@ impl<'s, 't, T> Parser<'s, 't, T> {
     fn consume_factor(&mut self) -> &'t [u8] {
         let txt_len = self.txt.len();
         let start = self.pos;
-        while self.pos < txt_len && matches!(self.txt[self.pos], b'0'..=b'9') {
+        while self.pos < txt_len && self.txt[self.pos].is_ascii_digit() {
             self.pos += 1;
         }
         &self.txt[start..self.pos]
@@ -432,7 +432,7 @@ impl<'s, 't, T> Parser<'s, 't, T> {
         }
         let start = self.pos;
         self.pos += 1;
-        while self.pos < txt_len && matches!(self.txt[self.pos], b'0'..=b'9') {
+        while self.pos < txt_len && self.txt[self.pos].is_ascii_digit() {
             self.pos += 1;
         }
         let end = self.pos;
