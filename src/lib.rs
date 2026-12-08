@@ -25,19 +25,20 @@
 //! [Special units](http://unitsofmeasure.org/ucum.html#section-Special-Units-on-non-ratio-Scales)
 //! such as `Cel`, `[degF]`, `B` or `[pH]` are not on a ratio scale:
 //! converting them needs a function, not just a factor.
-//! They may carry a prefix, an annotation, and numeric scale factors,
-//! which apply to the value *before* the conversion function:
-//! `2 4.Cel` is 8 °C.
-//! They can not be combined with other units, inverted, or raised to an exponent.
+//! They may carry a prefix and an annotation, and the prefix applies to the value
+//! *before* the conversion function: `2 kCel` is 2000 °C.
+//! Otherwise they must stand alone: they can not be combined with other units,
+//! scaled by a number, inverted, or raised to an exponent,
+//! because UCUM does not define what such terms mean.
 //! Values outside the domain of a conversion function are rejected.
 //! ```
 //! use ucum::prelude::*;
 //!
 //! let system = UnitSystem::<f64>::default();
-//! let eight_cel = system.parse("8 Cel")?;
-//! assert_eq!(system.make_quantity(2.0, "4.Cel")?, eight_cel);
-//! assert_eq!(system.convert(&eight_cel, "Cel/2")?, 16.0);
+//! assert_eq!(system.make_quantity(2.0, "kCel")?, system.parse("2000 Cel")?);
+//! assert_eq!(system.convert(&system.parse("0 Cel")?, "Cel{room}")?, 0.0);
 //! assert!(system.validate_unit("Cel/s").is_err()); // combined with a unit
+//! assert!(system.validate_unit("4.Cel").is_err()); // scaled by a number
 //! assert!(system.validate_unit("2/Cel").is_err()); // inverted
 //! assert!(system.convert(&system.parse("0 mol/L")?, "[pH]").is_err()); // log(0)
 //! # Ok::<(), Box<dyn std::error::Error>>(())
@@ -248,6 +249,10 @@ mod test {
     #[test_case("1 Cel-1"; "inverted")]
     #[test_case("1 /Cel"; "per")]
     #[test_case("1 Cel.m"; "times length")]
+    #[test_case("1 Cel.1"; "times factor")]
+    #[test_case("1 4.Cel"; "factor times")]
+    #[test_case("1 Cel/2"; "divided by factor")]
+    #[test_case("1 10*3.Cel"; "power of ten times")]
     #[test_case("1 g/(Cel)"; "denominator")]
     #[test_case("1 Cel/Cel"; "self ratio")]
     #[test_case("Cel.m"; "no value product")]

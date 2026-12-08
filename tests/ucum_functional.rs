@@ -172,6 +172,12 @@ fn functional_invalid_unit_expressions() {
         "4/Cel",
         "(m/m).Cel",
         "Cel.B",
+        "4.Cel",
+        "Cel.4",
+        "Cel/2",
+        "10*3.Cel",
+        "(8/2).Cel",
+        "Cel.{a}",
         "k[in_i]",
         "k[arb'U]",
         "k%",
@@ -424,20 +430,34 @@ fn standalone_and_compound_ratio_scales_agree() {
 }
 
 #[test]
-fn numeric_factors_scale_special_measurement_values() {
+fn numeric_factors_can_not_scale_special_units() {
+    // UCUM does not define a number times a special unit, so all uses are rejected
     let system = UnitSystem::<f64>::default();
-    let expected = system.parse("281.15 K").unwrap();
-    for unit in ["4.Cel", "Cel.4", "(8/2).Cel", "Cel/(1/4)", "4000.mCel"] {
-        assert_eq!(system.validate_unit(unit).unwrap(), Dimension::kelvin());
-        assert_eq!(system.make_quantity(2.0, unit).unwrap(), expected);
-        assert_eq!(system.convert(&expected, unit).unwrap(), 2.0);
-        assert!(system.parser(unit.as_bytes()).parse_unit().is_err());
-    }
     let ci = UnitSystemFactory::<f64>::new()
         .case_sensitive(false)
         .build();
-    assert_eq!(ci.parse("2 4.cel").unwrap(), expected);
-    assert_eq!(ci.convert(&expected, "4.CEL").unwrap(), 2.0);
+    let temp = system.parse("281.15 K").unwrap();
+    for unit in [
+        "4.Cel",
+        "Cel.4",
+        "(8/2).Cel",
+        "Cel/(1/4)",
+        "4000.mCel",
+        "2.[degF]",
+    ] {
+        let error = system.validate_unit(unit).unwrap_err();
+        assert_eq!(
+            error.message(),
+            "special unit cannot be combined with other units or exponents"
+        );
+        assert!(system.make_quantity(2.0, unit).is_err(), "{unit}");
+        assert!(system.convert(&temp, unit).is_err(), "{unit}");
+        assert!(system.parse(&format!("2 {unit}")).is_err(), "{unit}");
+        assert!(
+            ci.parse(&format!("2 {}", unit.to_uppercase())).is_err(),
+            "{unit}"
+        );
+    }
 }
 
 #[test]
@@ -463,29 +483,43 @@ fn leading_solidus_errors_reference_the_input() {
 
 #[test]
 fn special_domain_errors_in_single_precision() {
-    // 10^39 overflows f32, so the scaled value is not finite and must be rejected
+    // 1e15 YCel is 10^39 Cel, which overflows f32: the value is not finite and is rejected
     let system = UnitSystem::<f32>::default();
-    let error = system.make_quantity(1.0, "10*39.Cel").unwrap_err();
-    assert_eq!(error.position(), 6, "the error points at the special unit");
-    assert!(system.make_quantity(1.0, "10*3.Cel").is_ok());
+    let error = system.make_quantity(1e15, "YCel").unwrap_err();
+    assert_eq!(
+        error.text(),
+        b"YCel",
+        "the error points at the special unit"
+    );
+    assert!(system.make_quantity(1e3, "YCel").is_ok());
 }
 
 #[test]
-fn scaled_special_units_round_trip() {
+fn prefixed_and_annotated_special_units_round_trip() {
     let system = UnitSystem::<f64>::default();
-    for unit in ["kCel", "4.[degF]", "[degF]/9", "10*-1.[pH]", "2.B[W]"] {
+    for unit in [
+        "kCel",
+        "mCel",
+        "(Cel)",
+        "[degF]{body}",
+        "[pH]",
+        "dB[W]",
+        "cNp",
+    ] {
         for value in [-3.5, 0.0, 1.0, 42.0] {
             let q = system.make_quantity(value, unit).unwrap();
-            assert_rel_close(system.convert(&q, unit).unwrap(), value, 1e-12, unit);
+            // the offset of a temperature scale (273.15 K) dwarfs small prefixed values
+            // such as -3.5 mCel, so the round trip loses a few digits of precision
+            assert_rel_close(system.convert(&q, unit).unwrap(), value, 1e-9, unit);
         }
     }
 }
 
 #[test]
-fn scaled_special_units_are_invalid_in_parse_unit() {
+fn special_units_are_invalid_in_parse_unit() {
     // a unit-only parse yields a ratio Quantity, which can not hold a special scale
     let system = UnitSystem::<f64>::default();
-    for unit in ["Cel", "4.Cel", "Cel/2", "kCel"] {
+    for unit in ["Cel", "kCel", "(Cel)", "Cel{room}"] {
         assert!(
             system.parser(unit.as_bytes()).parse_unit().is_err(),
             "{unit}"

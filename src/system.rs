@@ -2187,8 +2187,9 @@ impl<T> UnitSystem<T> {
     /// Validate a UCUM `unit` expression without constructing a [`Quantity`],
     /// returning its [`Dimension`] if valid.
     ///
-    /// Special units (such as `Cel` or `[pH]`) can have a prefix, annotation, or numeric
-    /// scale factor. Combining them with another unit or an explicit exponent is invalid.
+    /// Special units (such as `Cel` or `[pH]`) are valid when they stand alone,
+    /// possibly prefixed, annotated or parenthesized. Combining them with anything else,
+    /// even a number (`4.Cel`), or giving them an explicit exponent is invalid.
     ///
     /// ```
     /// use ucum::dimension::Dimension;
@@ -2220,7 +2221,8 @@ impl<T> UnitSystem<T> {
 
     /// Express `quantity` in the given `unit`, returning the corresponding magnitude.
     ///
-    /// Special units (such as `Cel`) may be scaled by a prefix or numeric factors.
+    /// Special units (such as `Cel`) are supported when they stand alone in `unit`,
+    /// possibly prefixed, annotated or parenthesized.
     ///
     /// ```
     /// use ucum::prelude::*;
