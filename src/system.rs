@@ -5,11 +5,11 @@ use super::special::*;
 use super::*;
 use std::collections::{BTreeMap, HashMap};
 
-const AVOGADRO: &str = "602213670000000000000000";
-const BOLTZMANN: &str = "0.00000000000000000001380658";
-const NEWTON: &str = ".0000000000000667259";
+const AVOGADRO: &str = "602214076000000000000000";
+const BOLTZMANN: &str = "0.00000000000000000001380649";
+const NEWTON: &str = "0.0000000000000667430";
 const PI: &str = "3.14159265358979323846264338327950288";
-const PLANCK: &str = "0.00000000000000000000000000000066260755";
+const PLANCK: &str = "0.000000000000000000000000000000662607015";
 
 pub struct UnitSystem<T> {
     units: HashMap<&'static str, UnitDescription<T>>,
@@ -325,7 +325,7 @@ where
             "u",
             "u",
             "AMU",
-            conv("0.0000000000000000000000016605402"),
+            conv("0.00000000000000000000000166053906660"),
             G,
         );
         self.insert_c(
@@ -333,7 +333,7 @@ where
             "eV",
             "eV",
             "EV",
-            conv("0.000000000000000160217733"),
+            conv("0.0000000000000001602176634"),
             G * M * M / (S * S),
         );
         self.insert_r(
@@ -402,7 +402,7 @@ where
             "e",
             "[e]",
             "[E]",
-            conv("0.000000000000000000160217733"),
+            conv("0.0000000000000000001602176634"),
             C,
         );
         self.insert_c(
@@ -410,7 +410,7 @@ where
             "mₑ",
             "[m_e]",
             "[M_E]",
-            conv("0.00000000000000000000000000091093897"),
+            conv("0.00000000000000000000000000091093837139"),
             G,
         );
         self.insert_c(
@@ -418,7 +418,7 @@ where
             "mₚ",
             "[m_p]",
             "[M_P]",
-            conv("0.0000000000000000000000016726231"),
+            conv("0.00000000000000000000000167262192595"),
             G,
         );
         self.insert_c(
@@ -2523,7 +2523,7 @@ mod test {
     fn test_mole() {
         let system = UnitSystemFactory::<f64>::new().build();
         let q = system.units["mol"].make_quantity(1.0);
-        assert_eq_err!(q.magnitude(), 6.0221367e23);
+        assert_eq_err!(q.magnitude(), 6.02214076e23);
         assert_eq!(q.dimension(), Dimension::less());
     }
 
@@ -2632,7 +2632,7 @@ mod test {
 
     // Table 4: SI units
     // http://unitsofmeasure.org/ucum.html#prefixes
-    #[test_case("mol", "6.0221367 10*23")]
+    #[test_case("mol", "6.02214076 10*23")]
     #[test_case("sr", "1 rad2")]
     #[test_case("Hz", "1 s-1")]
     #[test_case("N", "1 kg.m/s2")]
@@ -2678,22 +2678,22 @@ mod test {
     #[test_case("mo", "1 mo_j")]
     #[test_case("t", "1e3 kg")]
     #[test_case("bar", "1e5 Pa")]
-    #[test_case("u", "1.6605402e-24 g")]
+    #[test_case("u", "1.66053906660e-24 g")]
     #[test_case("eV", "1 [e].V")]
-    #[test_case("eV", "1.60217733e-19 C.V")]
+    #[test_case("eV", "1 [e].V")]
     #[test_case("AU", "149597.870691 Mm")]
     #[test_case("pc", "3.085678e16 m")]
     // Table 6: Natural units
     // https://ucum.org/ucum.html#const
     #[test_case("[c]", "299792458 m/s")]
-    #[test_case("[h]", "6.6260755 10*-34.J.s")]
-    #[test_case("[k]", "1.380658 10*-23.J/K")]
+    #[test_case("[h]", "6.62607015 10*-34.J.s")]
+    #[test_case("[k]", "1.380649 10*-23.J/K")]
     #[test_case("[eps_0]", "8.854187817 10*-12.F/m")]
     #[test_case("[mu_0]", "4.[pi].10*-7.N/A2")]
-    #[test_case("[e]", "1.60217733 10*-19.C")]
-    #[test_case("[m_e]", "9.1093897 10*-28.g")]
-    #[test_case("[m_p]", "1.6726231 10*-24.g")]
-    #[test_case("[G]", "6.67259 10*-11.m3.kg-1.s-2")]
+    #[test_case("[e]", "1.602176634 10*-19.C")]
+    #[test_case("[m_e]", "9.1093837139 10*-28.g")]
+    #[test_case("[m_p]", "1.67262192595 10*-24.g")]
+    #[test_case("[G]", "6.67430 10*-11.m3.kg-1.s-2")]
     #[test_case("[g]", "9.80665 m/s2")]
     #[test_case("atm", "101325 Pa")]
     #[test_case("[ly]", "1 [c].a_j")]
