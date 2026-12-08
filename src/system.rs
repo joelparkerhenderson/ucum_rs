@@ -79,6 +79,7 @@ where
         self.fill_in_intcust();
         self.fill_in_us_lengths();
         self.fill_in_brit_lengths();
+        self.fill_in_us_volumes();
         // TODO call new table methods here
         self.system
     }
@@ -763,6 +764,175 @@ where
         );
         self.insert_d(
             "acre", "[acr_br]", "[acr_br]", "[ACR_BR]", false, "4840", "[yd_br]2",
+        );
+    }
+
+    /// U.S. volumes: http://unitsofmeasure.org/ucum.html#us-volumes
+    fn fill_in_us_volumes(&mut self) {
+        self.insert_d(
+            "Queen Anne's wine gallon",
+            "[gal_us]",
+            "[gal_us]",
+            "[GAL_US]",
+            false,
+            "231",
+            "[in_i]3",
+        );
+        self.insert_d(
+            "barrel", "[bbl_us]", "[bbl_us]", "[BBL_US]", false, "42", "[gal_us]",
+        );
+        self.insert_d(
+            "quart",
+            "[qt_us]",
+            "[qt_us]",
+            "[QT_US]",
+            false,
+            "1",
+            "[gal_us]/4",
+        );
+        self.insert_d(
+            "pint",
+            "[pt_us]",
+            "[pt_us]",
+            "[PT_US]",
+            false,
+            "1",
+            "[qt_us]/2",
+        );
+        self.insert_d(
+            "gill",
+            "[gil_us]",
+            "[gil_us]",
+            "[GIL_US]",
+            false,
+            "1",
+            "[pt_us]/4",
+        );
+        self.insert_d(
+            "fluid ounce",
+            "oz fl",
+            "[foz_us]",
+            "[FOZ_US]",
+            false,
+            "1",
+            "[gil_us]/4",
+        );
+        self.insert_d(
+            "fluid dram",
+            "[fdr_us]",
+            "[fdr_us]",
+            "[FDR_US]",
+            false,
+            "1",
+            "[foz_us]/8",
+        );
+        self.insert_d(
+            "minim",
+            "[min_us]",
+            "[min_us]",
+            "[MIN_US]",
+            false,
+            "1",
+            "[fdr_us]/60",
+        );
+        self.insert_d(
+            "cord", "[crd_us]", "[crd_us]", "[CRD_US]", false, "128", "[ft_i]3",
+        );
+        self.insert_d(
+            "bushel", "[bu_us]", "[bu_us]", "[BU_US]", false, "2150.42", "[in_i]3",
+        );
+        self.insert_d(
+            "historical winchester gallon",
+            "[gal_wi]",
+            "[gal_wi]",
+            "[GAL_WI]",
+            false,
+            "1",
+            "[bu_us]/8",
+        );
+        self.insert_d(
+            "peck",
+            "[pk_us]",
+            "[pk_us]",
+            "[PK_US]",
+            false,
+            "1",
+            "[bu_us]/4",
+        );
+        self.insert_d(
+            "dry quart",
+            "[dqt_us]",
+            "[dqt_us]",
+            "[DQT_US]",
+            false,
+            "1",
+            "[pk_us]/8",
+        );
+        self.insert_d(
+            "dry pint",
+            "[dpt_us]",
+            "[dpt_us]",
+            "[DPT_US]",
+            false,
+            "1",
+            "[dqt_us]/2",
+        );
+        self.insert_d(
+            "tablespoon",
+            "[tbs_us]",
+            "[tbs_us]",
+            "[TBS_US]",
+            false,
+            "1",
+            "[foz_us]/2",
+        );
+        self.insert_d(
+            "teaspoon",
+            "[tsp_us]",
+            "[tsp_us]",
+            "[TSP_US]",
+            false,
+            "1",
+            "[tbs_us]/3",
+        );
+        self.insert_d(
+            "cup", "[cup_us]", "[cup_us]", "[CUP_US]", false, "16", "[tbs_us]",
+        );
+        self.insert_d(
+            "metric fluid ounce",
+            "oz fl",
+            "[foz_m]",
+            "[FOZ_M]",
+            false,
+            "30",
+            "mL",
+        );
+        self.insert_d(
+            "metric cup",
+            "[cup_m]",
+            "[cup_m]",
+            "[CUP_M]",
+            false,
+            "240",
+            "mL",
+        );
+        self.insert_d(
+            "metric teaspoon",
+            "[tsp_m]",
+            "[tsp_m]",
+            "[TSP_M]",
+            false,
+            "5",
+            "mL",
+        );
+        self.insert_d(
+            "metric tablespoon",
+            "[tbs_m]",
+            "[tbs_m]",
+            "[TBS_M]",
+            false,
+            "15",
+            "mL",
         );
     }
 
@@ -1652,6 +1822,27 @@ mod test {
     #[test_case("[nmi_br]", "1853.1825408 m")]
     #[test_case("[kn_br]", "0.514772928 m/s")]
     #[test_case("[acr_br]", "4046.85004940 m2")]
+    #[test_case("[gal_us]", "3.785411784 L")]
+    #[test_case("[bbl_us]", "158.987294928 L")]
+    #[test_case("[qt_us]", "0.946352946 L")]
+    #[test_case("[pt_us]", "0.473176473 L")]
+    #[test_case("[gil_us]", "0.11829411825 L")]
+    #[test_case("[foz_us]", "29.5735295625 mL")]
+    #[test_case("[fdr_us]", "3.6966911953125 mL")]
+    #[test_case("[min_us]", "0.061611519921875 mL")]
+    #[test_case("[crd_us]", "3.624556363776 m3")]
+    #[test_case("[bu_us]", "35.23907016688 L")]
+    #[test_case("[gal_wi]", "4.40488377086 L")]
+    #[test_case("[pk_us]", "8.80976754172 L")]
+    #[test_case("[dqt_us]", "1.101220942715 L")]
+    #[test_case("[dpt_us]", "0.5506104713575 L")]
+    #[test_case("[tbs_us]", "14.78676478125 mL")]
+    #[test_case("[tsp_us]", "4.92892159375 mL")]
+    #[test_case("[cup_us]", "236.5882365 mL")]
+    #[test_case("[foz_m]", "30 mL")]
+    #[test_case("[cup_m]", "240 mL")]
+    #[test_case("[tsp_m]", "5 mL")]
+    #[test_case("[tbs_m]", "15 mL")]
     // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();

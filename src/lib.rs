@@ -36,7 +36,7 @@
 //! + [x] [Table 8: International customary units](http://unitsofmeasure.org/ucum.html#intcust)
 //! + [x] [Table 9: Older U.S. “survey” lengths (also called "statute" lengths)](http://unitsofmeasure.org/ucum.html#us-lengths)
 //! + [x] [Table 10: British Imperial lengths](http://unitsofmeasure.org/ucum.html#brit-length)
-//! + [ ] [Table 11: U.S. volumes including so called “dry measures”](http://unitsofmeasure.org/ucum.html#us-volumes)
+//! + [x] [Table 11: U.S. volumes including so called “dry measures”](http://unitsofmeasure.org/ucum.html#us-volumes)
 //! + [ ] [Table 12: British Imperial volumes](http://unitsofmeasure.org/ucum.html#brit-volumes)
 //! + [ ] [Table 13: Avoirdupois weights](http://unitsofmeasure.org/ucum.html#avoirdupois)
 //! + [ ] [Table 14: Troy weights](http://unitsofmeasure.org/ucum.html#troy)
@@ -307,6 +307,7 @@ mod test {
     #[test_case("[CML_I]", "[cml_i]")]
     #[test_case("[MI_US]", "[mi_us]")]
     #[test_case("[NMI_BR]", "[nmi_br]")]
+    #[test_case("[GAL_US]", "[gal_us]")]
     fn case_insensitive(txt1: &str, txt2: &str) {
         let ci_system = UnitSystemFactory::<f64>::new()
             .case_sensitive(false)
