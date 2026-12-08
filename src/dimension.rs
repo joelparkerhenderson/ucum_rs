@@ -32,9 +32,22 @@ const SYMBOL: [&str; DIMENSION_SIZE] = ["m", "s", "g", "rad", "K", "C", "cd"];
 pub enum Dimension {
     /// The dimension of standard units.
     Standard([i8; DIMENSION_SIZE]),
-    // TODO actually arbitrary units can be complex, so this should rather be a hashmap<str, i8>?
-    /// The dimension of [arbitrary units](http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units).
-    Arbitrary(&'static str),
+    /// The dimension of terms involving an
+    /// [arbitrary unit](http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units),
+    /// e.g. `[iU]/L`.
+    ///
+    /// Arbitrary units are not commensurable with any other unit,
+    /// so they are kept apart from the standard dimension.
+    /// A term can only involve one arbitrary unit
+    /// (possibly several times, e.g. `[iU]2` or `[iU]/[iU]`).
+    Arbitrary {
+        /// The code of the arbitrary unit.
+        unit: &'static str,
+        /// The exponent of the arbitrary unit (never 0).
+        exponent: i8,
+        /// The standard part of the dimension.
+        standard: [i8; DIMENSION_SIZE],
+    },
 }
 
 use Dimension::*;
@@ -104,86 +117,123 @@ impl Dimension {
         Standard([0, 0, 0, 0, 0, 0, 1])
     }
 
-    /// An arbitrary dimension (see <http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units>).
+    /// The dimension of the arbitrary unit with the given code
+    /// (see <http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units>).
     #[inline]
-    pub const fn arbitrary(name: &'static str) -> Dimension {
-        Arbitrary(name)
+    pub const fn arbitrary(unit: &'static str) -> Dimension {
+        Arbitrary {
+            unit,
+            exponent: 1,
+            standard: [0; DIMENSION_SIZE],
+        }
     }
 
-    /// Whether this dimension is [arbitrary](http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units).
+    /// Whether this dimension involves an
+    /// [arbitrary unit](http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units).
     #[inline]
     pub fn is_arbitrary(&self) -> bool {
-        matches!(self, Arbitrary(_))
+        matches!(self, Arbitrary { .. })
+    }
+
+    /// The code of the arbitrary unit involved in this dimension, if any.
+    #[inline]
+    pub fn arbitrary_unit(&self) -> Option<&'static str> {
+        match self {
+            Standard(_) => None,
+            Arbitrary { unit, .. } => Some(unit),
+        }
+    }
+
+    /// The standard part of this dimension.
+    #[inline]
+    fn standard(&self) -> [i8; DIMENSION_SIZE] {
+        match self {
+            Standard(a) | Arbitrary { standard: a, .. } => *a,
+        }
+    }
+
+    /// The arbitrary part of this dimension (unit code and exponent), if any.
+    #[inline]
+    fn arbitrary_part(&self) -> Option<(&'static str, i8)> {
+        match self {
+            Standard(_) => None,
+            Arbitrary { unit, exponent, .. } => Some((unit, *exponent)),
+        }
+    }
+
+    /// Build a dimension from its parts, normalizing a zero arbitrary exponent.
+    #[inline]
+    fn from_parts(arbitrary: Option<(&'static str, i8)>, standard: [i8; DIMENSION_SIZE]) -> Self {
+        match arbitrary {
+            Some((unit, exponent)) if exponent != 0 => Arbitrary {
+                unit,
+                exponent,
+                standard,
+            },
+            _ => Standard(standard),
+        }
     }
 
     /// Raise this dimension to the given power.
     ///
     /// # Panics
-    /// Panics if this dimension is [arbitrary](#method.is_arbitrary),
-    /// or if any resulting exponent does not fit in an `i8`
+    /// Panics if any resulting exponent does not fit in an `i8`
     /// (see [`checked_raise`](#method.checked_raise)).
     #[inline]
     pub fn raise(&mut self, power: i8) {
-        match self {
-            Standard(_) => {
-                *self = self
-                    .checked_raise(power)
-                    .expect("dimension exponent overflow");
-            }
-            Arbitrary(_) => panic!("Can not raise an arbitrary dimension"),
-        }
+        *self = self
+            .checked_raise(power)
+            .expect("dimension exponent overflow");
     }
 
     /// Return a copy of this dimension raised to the given power,
-    /// or `None` if this dimension is arbitrary
-    /// or if any resulting exponent does not fit in an `i8`.
+    /// or `None` if any resulting exponent does not fit in an `i8`.
     pub fn checked_raise(self, power: i8) -> Option<Dimension> {
-        match self {
-            Standard(mut a) => {
-                for ai in a.iter_mut() {
-                    *ai = ai.checked_mul(power)?;
-                }
-                Some(Standard(a))
-            }
-            Arbitrary(_) => None,
+        let mut a = self.standard();
+        for ai in a.iter_mut() {
+            *ai = ai.checked_mul(power)?;
         }
+        let arbitrary = match self.arbitrary_part() {
+            Some((unit, exponent)) => Some((unit, exponent.checked_mul(power)?)),
+            None => None,
+        };
+        Some(Self::from_parts(arbitrary, a))
     }
 
     /// Multiply this dimension by `other`,
-    /// or return `None` if either dimension is arbitrary
+    /// or return `None` if they involve different arbitrary units,
     /// or if any resulting exponent does not fit in an `i8`.
     pub fn checked_mul(self, other: Dimension) -> Option<Dimension> {
-        match (self, other) {
-            (Standard(mut a1), Standard(a2)) => {
-                for i in 0..DIMENSION_SIZE {
-                    a1[i] = a1[i].checked_add(a2[i])?;
-                }
-                Some(Standard(a1))
-            }
-            _ => None,
-        }
+        self.combine(other, i8::checked_add)
     }
 
     /// Divide this dimension by `other`,
-    /// or return `None` if either dimension is arbitrary
+    /// or return `None` if they involve different arbitrary units,
     /// or if any resulting exponent does not fit in an `i8`.
     pub fn checked_div(self, other: Dimension) -> Option<Dimension> {
-        match (self, other) {
-            (Standard(mut a1), Standard(a2)) => {
-                for i in 0..DIMENSION_SIZE {
-                    a1[i] = a1[i].checked_sub(a2[i])?;
-                }
-                Some(Standard(a1))
-            }
-            _ => None,
+        self.combine(other, i8::checked_sub)
+    }
+
+    fn combine(self, other: Dimension, op: fn(i8, i8) -> Option<i8>) -> Option<Dimension> {
+        let mut a1 = self.standard();
+        let a2 = other.standard();
+        for i in 0..DIMENSION_SIZE {
+            a1[i] = op(a1[i], a2[i])?;
         }
+        let arbitrary = match (self.arbitrary_part(), other.arbitrary_part()) {
+            (None, None) => None,
+            (Some((unit, e)), None) => Some((unit, e)),
+            (None, Some((unit, e))) => Some((unit, op(0, e)?)),
+            (Some((u1, e1)), Some((u2, e2))) if u1 == u2 => Some((u1, op(e1, e2)?)),
+            _ => return None,
+        };
+        Some(Self::from_parts(arbitrary, a1))
     }
 
     /// Return a copy of this dimension raised to the given power.
     ///
     /// # Panics
-    /// Panics if this dimension is [arbitrary](#method.is_arbitrary),
-    /// or if any resulting exponent does not fit in an `i8`.
+    /// Panics if any resulting exponent does not fit in an `i8`.
     #[inline]
     pub fn raised(self, power: i8) -> Dimension {
         let mut r = self;
@@ -194,8 +244,7 @@ impl Dimension {
     /// Invert this dimension.
     ///
     /// # Panics
-    /// Panics if this dimension is [arbitrary](#method.is_arbitrary),
-    /// or if any exponent is `i8::MIN`.
+    /// Panics if any exponent is `i8::MIN`.
     pub fn invert(&mut self) {
         self.raise(-1)
     }
@@ -203,8 +252,7 @@ impl Dimension {
     /// Return an inverted copy of this dimension.
     ///
     /// # Panics
-    /// Panics if this dimension is [arbitrary](#method.is_arbitrary),
-    /// or if any exponent is `i8::MIN`.
+    /// Panics if any exponent is `i8::MIN`.
     #[inline]
     pub fn inverted(&self) -> Dimension {
         self.raised(-1)
@@ -221,45 +269,34 @@ impl Index<BaseDimension> for Dimension {
     type Output = i8;
     fn index(&self, i: BaseDimension) -> &i8 {
         match self {
-            Standard(a) => &a[i as usize],
-            Arbitrary(_) => &0,
+            Standard(a) | Arbitrary { standard: a, .. } => &a[i as usize],
         }
     }
 }
 
 /// # Panic
-/// Both self and rhs must have a standard dimension, otherwise this operation will panic.
-/// It will also panic if any resulting exponent does not fit in an `i8`
+/// Panics if self and rhs involve different arbitrary units,
+/// or if any resulting exponent does not fit in an `i8`
 /// (see [`Dimension::checked_mul`](enum.Dimension.html#method.checked_mul)).
 impl Mul<Dimension> for Dimension {
     type Output = Dimension;
 
     fn mul(self, other: Dimension) -> Self::Output {
-        match (self, other) {
-            (Standard(_), Standard(_)) => self
-                .checked_mul(other)
-                .expect("dimension exponent overflow"),
-            (Arbitrary(_), _) => panic!("Can not multiply: LHS is arbitrary"),
-            (_, Arbitrary(_)) => panic!("Can not multiply: RHS is arbitrary"),
-        }
+        self.checked_mul(other)
+            .expect("Can not multiply: different arbitrary units or exponent overflow")
     }
 }
 
 /// # Panic
-/// Both self and rhs must have a standard dimension, otherwise this operation will panic.
-/// It will also panic if any resulting exponent does not fit in an `i8`
+/// Panics if self and rhs involve different arbitrary units,
+/// or if any resulting exponent does not fit in an `i8`
 /// (see [`Dimension::checked_div`](enum.Dimension.html#method.checked_div)).
 impl Div<Dimension> for Dimension {
     type Output = Dimension;
 
     fn div(self, other: Dimension) -> Self::Output {
-        match (self, other) {
-            (Standard(_), Standard(_)) => self
-                .checked_div(other)
-                .expect("dimension exponent overflow"),
-            (Arbitrary(_), _) => panic!("Can not divide: LHS is arbitrary"),
-            (_, Arbitrary(_)) => panic!("Can not divide: RHS is arbitrary"),
-        }
+        self.checked_div(other)
+            .expect("Can not divide: different arbitrary units or exponent overflow")
     }
 }
 
@@ -281,42 +318,37 @@ impl Mul<Dimension> for i32 {
 
 impl fmt::Display for Dimension {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        match self {
-            Standard(a) => {
-                let mut first = true;
-                for i in 0..DIMENSION_SIZE {
-                    if a[i] == 0 {
-                        continue;
-                    }
-                    if first {
-                        first = false;
-                    } else {
-                        write!(f, ".")?;
-                    }
-                    write!(f, "{}", SYMBOL[i])?;
-                    if a[i] == 1 {
-                        continue;
-                    }
-                    if f.alternate() {
-                        write!(f, "{}", a[i])?;
-                    } else {
-                        if a[i] < 0 {
-                            write!(f, "⁻")?;
-                        }
-                        let abs = a[i].unsigned_abs();
-                        match abs {
-                            1 => write!(f, "¹")?,
-                            2 => write!(f, "²")?,
-                            3 => write!(f, "³")?,
-                            4 => write!(f, "⁴")?,
-                            _ => write!(f, "{}", abs)?,
-                        }
-                    }
-                }
-                Ok(())
+        let a = self.standard();
+        let factors = self
+            .arbitrary_part()
+            .into_iter()
+            .chain((0..DIMENSION_SIZE).map(|i| (SYMBOL[i], a[i])))
+            .filter(|(_, exponent)| *exponent != 0);
+        for (i, (symbol, exponent)) in factors.enumerate() {
+            if i > 0 {
+                write!(f, ".")?;
             }
-            Arbitrary(name) => write!(f, "{}", name),
+            write!(f, "{}", symbol)?;
+            if exponent == 1 {
+                continue;
+            }
+            if f.alternate() {
+                write!(f, "{}", exponent)?;
+            } else {
+                if exponent < 0 {
+                    write!(f, "⁻")?;
+                }
+                let abs = exponent.unsigned_abs();
+                match abs {
+                    1 => write!(f, "¹")?,
+                    2 => write!(f, "²")?,
+                    3 => write!(f, "³")?,
+                    4 => write!(f, "⁴")?,
+                    _ => write!(f, "{}", abs)?,
+                }
+            }
         }
+        Ok(())
     }
 }
 
@@ -348,15 +380,33 @@ mod test {
     use test_case::test_case;
 
     #[test]
-    #[should_panic(expected = "Can not raise an arbitrary dimension")]
-    fn raise_arbitrary_panics() {
-        Dimension::arbitrary("[arb'U]").raise(2);
+    fn arbitrary_algebra() {
+        let iu = Dimension::arbitrary("[iU]");
+        let iu_per_l = iu / (M * M * M);
+        assert!(iu_per_l.is_arbitrary());
+        assert_eq!(iu_per_l.arbitrary_unit(), Some("[iU]"));
+        assert_eq!(iu_per_l[BaseDimension::Length], -3);
+        assert_eq!(&format!("{}", iu_per_l), "[iU].m⁻³");
+        assert_eq!(&format!("{:#}", iu_per_l), "[iU].m-3");
+        assert_eq!(iu_per_l * M * M * M, iu);
+        // same arbitrary unit cancels out
+        assert_eq!(iu_per_l / iu, Dimension::less() / (M * M * M));
+        assert!(!(iu / iu).is_arbitrary());
+        // raising
+        assert_eq!(&format!("{}", iu.raised(2) / S), "[iU]².s⁻¹");
+        assert_eq!(iu.inverted() * iu, Dimension::less());
+        // different arbitrary units can not be combined
+        let arb = Dimension::arbitrary("[arb'U]");
+        assert!(iu.checked_mul(arb).is_none());
+        assert!(iu.checked_div(arb).is_none());
+        // and are not equal
+        assert_ne!(iu, arb);
     }
 
     #[test]
     #[should_panic(expected = "Can not divide")]
-    fn div_arbitrary_panics() {
-        let _ = Dimension::arbitrary("[arb'U]") / M;
+    fn div_different_arbitrary_panics() {
+        let _ = Dimension::arbitrary("[iU]") / Dimension::arbitrary("[arb'U]");
     }
 
     #[test]
