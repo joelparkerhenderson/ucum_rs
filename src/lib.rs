@@ -22,7 +22,7 @@
 //! + [x] Parser for UCUM complex units
 //! + [x] Semantics of standard units
 //! + [x] Semantics of [special units](http://unitsofmeasure.org/ucum.html#section-Special-Units-on-non-ratio-Scales)
-//! + [ ] Semantics of [arbitrary units](http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units)
+//! + [x] Semantics of [arbitrary units](http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units)
 //!
 //! ## Unit tables
 //!
@@ -33,22 +33,22 @@
 //! + [x] [Table 5: Other units from ISO 1000, ISO 2955, and some from ANSI X3.50](http://unitsofmeasure.org/ucum.html#iso1000)
 //! + [x] [Table 6: Natural units](http://unitsofmeasure.org/ucum.html#const)
 //! + [x] [Table 7: CGS units](http://unitsofmeasure.org/ucum.html#cgs)
-//! + [ ] [Table 8: International customary units](http://unitsofmeasure.org/ucum.html#intcust)
-//! + [ ] [Table 9: Older U.S. “survey” lengths (also called "statute" lengths)](http://unitsofmeasure.org/ucum.html#us-lengths)
-//! + [ ] [Table 10: British Imperial lengths](http://unitsofmeasure.org/ucum.html#brit-length)
-//! + [ ] [Table 11: U.S. volumes including so called “dry measures”](http://unitsofmeasure.org/ucum.html#us-volumes)
-//! + [ ] [Table 12: British Imperial volumes](http://unitsofmeasure.org/ucum.html#brit-volumes)
-//! + [ ] [Table 13: Avoirdupois weights](http://unitsofmeasure.org/ucum.html#avoirdupois)
-//! + [ ] [Table 14: Troy weights](http://unitsofmeasure.org/ucum.html#troy)
-//! + [ ] [Table 15: Apothecaries' weights](http://unitsofmeasure.org/ucum.html#apoth)
-//! + [ ] [Table 16: Units used in typesetting](http://unitsofmeasure.org/ucum.html#typeset)
-//! + [ ] [Table 17: Other Units for Heat and Temperature](http://unitsofmeasure.org/ucum.html#heat)
-//! + [ ] [Table 18: Units Used Predominantly in Clinical Medicine](http://unitsofmeasure.org/ucum.html#clinical)
-//! + [ ] [Table 19: Units used in Chemical and Biomedical Laboratories](http://unitsofmeasure.org/ucum.html#chemical)
-//! + [ ] [Table 20: Levels](http://unitsofmeasure.org/ucum.html#levels)
-//! + [ ] [Table 21: Miscellaneous Units](http://unitsofmeasure.org/ucum.html#misc)
-//! + [ ] [Table 22: Units used in Information Science and Technology](http://unitsofmeasure.org/ucum.html#infotech)
-//! + [ ] [Table 23: The special prefix symbols for powers of 2](http://unitsofmeasure.org/ucum.html#infopfx)
+//! + [x] [Table 8: International customary units](http://unitsofmeasure.org/ucum.html#intcust)
+//! + [x] [Table 9: Older U.S. “survey” lengths (also called "statute" lengths)](http://unitsofmeasure.org/ucum.html#us-lengths)
+//! + [x] [Table 10: British Imperial lengths](http://unitsofmeasure.org/ucum.html#brit-length)
+//! + [x] [Table 11: U.S. volumes including so called “dry measures”](http://unitsofmeasure.org/ucum.html#us-volumes)
+//! + [x] [Table 12: British Imperial volumes](http://unitsofmeasure.org/ucum.html#brit-volumes)
+//! + [x] [Table 13: Avoirdupois weights](http://unitsofmeasure.org/ucum.html#avoirdupois)
+//! + [x] [Table 14: Troy weights](http://unitsofmeasure.org/ucum.html#troy)
+//! + [x] [Table 15: Apothecaries' weights](http://unitsofmeasure.org/ucum.html#apoth)
+//! + [x] [Table 16: Units used in typesetting](http://unitsofmeasure.org/ucum.html#typeset)
+//! + [x] [Table 17: Other Units for Heat and Temperature](http://unitsofmeasure.org/ucum.html#heat)
+//! + [x] [Table 18: Units Used Predominantly in Clinical Medicine](http://unitsofmeasure.org/ucum.html#clinical)
+//! + [x] [Table 19: Units used in Chemical and Biomedical Laboratories](http://unitsofmeasure.org/ucum.html#chemical)
+//! + [x] [Table 20: Levels](http://unitsofmeasure.org/ucum.html#levels)
+//! + [x] [Table 21: Miscellaneous Units](http://unitsofmeasure.org/ucum.html#misc)
+//! + [x] [Table 22: Units used in Information Science and Technology](http://unitsofmeasure.org/ucum.html#infotech)
+//! + [x] [Table 23: The special prefix symbols for powers of 2](http://unitsofmeasure.org/ucum.html#infopfx)
 //!
 //! ## Misc
 //!
@@ -222,6 +222,25 @@ mod test {
     #[test_case("36 km/h", "m/s", 10.0)]
     #[test_case("1 m", "cm", 100.0)]
     #[test_case("1 J", "kg.m2/s2", 1.0)]
+    #[test_case("300 K", "[degF]", 80.33)]
+    #[test_case("98.6 [degF]", "Cel", 37.0)]
+    #[test_case("20 Cel", "[degRe]", 16.0)]
+    #[test_case("100 Cel", "[degRe]", 80.0)]
+    #[test_case("1 kcal", "[Cal]", 1.0)]
+    #[test_case("0.785398163397 rad", "[p'diop]", 100.0)]
+    #[test_case("45 deg", "%[slope]", 100.0)]
+    #[test_case("0.001 1", "[hp'_X]", 3.0)]
+    #[test_case("1 kPa", "mm[Hg]", 7.50063755419)]
+    #[test_case("1e-7 mol/l", "[pH]", 7.0)]
+    #[test_case("3.16227766e-8 mol/l", "[pH]", 7.5)]
+    #[test_case("1 umol/min", "nkat", 16.6666666667)]
+    #[test_case("5 [iU]/L", "m[IU]/mL", 5.0)]
+    #[test_case("0.02 Pa", "dB[SPL]", 60.0)]
+    #[test_case("100 1", "dB", 20.0)]
+    #[test_case("10 W", "dB[W]", 10.0)]
+    #[test_case("7.389056099 1", "Np", 2.0)]
+    #[test_case("1024 1", "bit_s", 10.0)]
+    #[test_case("1 kBy", "bit", 8000.0)]
     fn convert(txt: &str, unit: &str, exp: f64) {
         let system = UnitSystem::<f64>::default();
         let q = system.parse(txt).unwrap();
@@ -276,6 +295,50 @@ mod test {
         Ok(())
     }
 
+    #[test_case("42", 42.0)]
+    #[test_case(" 7 ", 7.0; "with spaces")]
+    #[test_case("-1.5e3", -1500.0)]
+    #[test_case("0.001", 0.001)]
+    #[test_case("10", 10.0; "ten")]
+    fn value_without_unit(txt: &str, exp: f64) {
+        let system = UnitSystem::<f64>::default();
+        let q = system.parse(txt).unwrap();
+        assert_eq!(q.dimension(), Dimension::less());
+        assert_eq_err!(q.magnitude(), exp);
+        assert_eq_q!(q, system.parse(&format!("{} 1", txt.trim())).unwrap());
+    }
+
+    #[test]
+    fn arbitrary_units() {
+        let system = UnitSystem::<f64>::default();
+        let q1 = system.parse("6 [hp_C]").unwrap();
+        assert!(q1.dimension().is_arbitrary());
+        assert_eq!(q1.magnitude(), 6.0);
+        // arbitrary units are only commensurable with themselves
+        let q2 = system.parse("6 [kp_C]").unwrap();
+        assert!(q1.partial_cmp(&q2).is_none());
+        assert!(q1.partial_cmp(&system.parse("6 1").unwrap()).is_none());
+        assert!(q1 < system.parse("7 [hp_C]").unwrap());
+        // they can not be converted to anything else
+        assert!(system.convert(&q1, "1").is_err());
+        assert!(system.convert(&q1, "[kp_C]").is_err());
+        assert_eq!(system.convert(&q1, "[hp_C]").unwrap(), 6.0);
+        // and can not be combined with each other
+        assert!(system.parse("1 [hp_C].[kp_C]").is_err());
+    }
+
+    #[test]
+    fn laboratory_arbitrary_units() {
+        let system = UnitSystem::<f64>::default();
+        let q1 = system.parse("5 [iU]/L").unwrap();
+        let q2 = system.parse("5 m[IU]/mL").unwrap();
+        assert_eq_q!(q1, q2);
+        assert_eq!(q1.dimension().arbitrary_unit(), Some("[iU]"));
+        let cfu = system.parse("3 [CFU]/mL").unwrap();
+        assert!(q1.partial_cmp(&cfu).is_none());
+        assert!(system.parse("1 [iU]/[CFU]").is_err());
+    }
+
     #[test]
     fn ten_star() {
         // check that 10 in 10* is not mistaken for a value
@@ -303,6 +366,35 @@ mod test {
     #[test_case("mam", "Mm")]
     #[test_case("HPAL", "hPa")]
     #[test_case("Sie", "S")]
+    #[test_case("[FT_I]", "[ft_i]")]
+    #[test_case("[CML_I]", "[cml_i]")]
+    #[test_case("[MI_US]", "[mi_us]")]
+    #[test_case("[NMI_BR]", "[nmi_br]")]
+    #[test_case("[GAL_US]", "[gal_us]")]
+    #[test_case("[GAL_BR]", "[gal_br]")]
+    #[test_case("[LB_AV]", "[lb_av]")]
+    #[test_case("[OZ_TR]", "[oz_tr]")]
+    #[test_case("[DR_AP]", "[dr_ap]")]
+    #[test_case("[PNT]", "[pnt]")]
+    #[test_case("[DEGR]", "[degR]")]
+    #[test_case("[BTU_IT]", "[Btu_IT]")]
+    #[test_case("[P'DIOP]", "[p'diop]")]
+    #[test_case("%[SLOPE]", "%[slope]")]
+    #[test_case("MM[HG]", "mm[Hg]")]
+    #[test_case("[HP_C]", "[hp_C]")]
+    #[test_case("[PH]", "[pH]")]
+    #[test_case("[IU]", "[iU]")]
+    #[test_case("KAT", "kat")]
+    #[test_case("[ARB'U]", "[arb'U]")]
+    #[test_case("NEP", "Np")]
+    #[test_case("DB[SPL]", "dB[SPL]")]
+    #[test_case("STR", "st")]
+    #[test_case("[PSI]", "[psi]")]
+    #[test_case("AO", "Ao")]
+    #[test_case("BY", "By")]
+    #[test_case("BIT", "bit")]
+    #[test_case("KIBBY", "KiBy")]
+    #[test_case("MIBBIT", "Mibit")]
     fn case_insensitive(txt1: &str, txt2: &str) {
         let ci_system = UnitSystemFactory::<f64>::new()
             .case_sensitive(false)

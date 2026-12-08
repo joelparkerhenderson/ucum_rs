@@ -141,6 +141,13 @@ impl<'s, 't, T> Parser<'s, 't, T> {
                 }
             }
         };
+        if let Some(value) = &value {
+            self.maybe_consume_whitespace();
+            if self.pos == self.txt.len() {
+                // a value without unit is dimensionless (the unit is "1")
+                return Ok(Quantity::new(value.clone(), Dimension::less()));
+            }
+        }
 
         let ast = self.ast(true)?;
         // a unit without a value is interpreted as the value 1 in that unit

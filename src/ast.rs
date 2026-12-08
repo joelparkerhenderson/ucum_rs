@@ -7,6 +7,17 @@ use std::str::from_utf8;
 /// Error message for dimensions whose exponents do not fit in an `i8`.
 const DIMENSION_OVERFLOW: &str = "dimension exponent out of range";
 
+/// Error message for terms combining different arbitrary units.
+const DIFFERENT_ARBITRARY_UNITS: &str = "can not combine different arbitrary units";
+
+/// The error to report when two dimensions can not be combined.
+fn combination_error(lhs: Dimension, rhs: Dimension) -> UcumError {
+    match (lhs.arbitrary_unit(), rhs.arbitrary_unit()) {
+        (Some(u1), Some(u2)) if u1 != u2 => DIFFERENT_ARBITRARY_UNITS.into(),
+        _ => DIMENSION_OVERFLOW.into(),
+    }
+}
+
 /// Error message for special units used in algebraic terms.
 ///
 /// Special units (on non-ratio scales, such as `Cel`) can only be used alone
@@ -179,7 +190,7 @@ impl<'a> AST<'a> {
                 let lhs = lhs.as_unit_quantity_in(system, input)?;
                 let rhs = rhs.as_unit_quantity_in(system, input)?;
                 if lhs.dimension().checked_mul(rhs.dimension()).is_none() {
-                    return Err(DIMENSION_OVERFLOW.into());
+                    return Err(combination_error(lhs.dimension(), rhs.dimension()));
                 }
                 Ok(lhs * rhs)
             }
@@ -187,7 +198,7 @@ impl<'a> AST<'a> {
                 let lhs = lhs.as_unit_quantity_in(system, input)?;
                 let rhs = rhs.as_unit_quantity_in(system, input)?;
                 if lhs.dimension().checked_div(rhs.dimension()).is_none() {
-                    return Err(DIMENSION_OVERFLOW.into());
+                    return Err(combination_error(lhs.dimension(), rhs.dimension()));
                 }
                 Ok(lhs / rhs)
             }

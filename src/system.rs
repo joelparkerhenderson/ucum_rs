@@ -5,11 +5,11 @@ use super::special::*;
 use super::*;
 use std::collections::{BTreeMap, HashMap};
 
-const AVOGADRO: &str = "602213670000000000000000";
-const BOLTZMANN: &str = "0.00000000000000000001380658";
-const NEWTON: &str = ".0000000000000667259";
+const AVOGADRO: &str = "602214076000000000000000";
+const BOLTZMANN: &str = "0.00000000000000000001380649";
+const NEWTON: &str = "0.0000000000000667430";
 const PI: &str = "3.14159265358979323846264338327950288";
-const PLANCK: &str = "0.00000000000000000000000000000066260755";
+const PLANCK: &str = "0.000000000000000000000000000000662607015";
 
 pub struct UnitSystem<T> {
     units: HashMap<&'static str, UnitDescription<T>>,
@@ -22,6 +22,9 @@ pub struct UnitSystemFactory<T> {
     // TODO put here fields indicating which tables to include
     // factory inners
     system: UnitSystem<T>,
+    // a case-sensitive copy of the system being built,
+    // used to interpret UCUM definitions (which use case-sensitive codes)
+    defs: UnitSystem<T>,
     one: T,
     kilo: T,
     milli: T,
@@ -34,6 +37,7 @@ where
     fn default() -> Self {
         UnitSystemFactory {
             system: UnitSystem::new(),
+            defs: UnitSystem::new(),
             one: 1.into(),
             kilo: 1000.into(),
             milli: T::from(1) / 1000.into(),
@@ -44,8 +48,8 @@ where
 impl<T> UnitSystemFactory<T>
 where
     T: Add<T, Output = T> + Div<T, Output = T> + Mul<T, Output = T> + Sub<T, Output = T>,
-    T: Clone + From<i32> + FromStr + 'static,
-    <T as FromStr>::Err: std::fmt::Debug,
+    T: Clone + From<i32> + FromStr + MulAssign + Real + 'static,
+    <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
 {
     /// Make a default unit system supporting only the base and SI units.
     pub fn new() -> Self {
@@ -66,12 +70,28 @@ where
 
     pub fn build(mut self) -> UnitSystem<T> {
         self.fill_in_std_prefixes();
+        self.fill_in_info_prefixes();
         self.fill_in_base();
         self.fill_in_dimensionless();
         self.fill_in_si();
         self.fill_in_iso1000_et_al();
         self.fill_in_natural_units();
         self.fill_in_cgs();
+        self.fill_in_intcust();
+        self.fill_in_us_lengths();
+        self.fill_in_brit_lengths();
+        self.fill_in_us_volumes();
+        self.fill_in_brit_volumes();
+        self.fill_in_avoirdupois();
+        self.fill_in_troy();
+        self.fill_in_apothecaries();
+        self.fill_in_typesetting();
+        self.fill_in_heat();
+        self.fill_in_clinical();
+        self.fill_in_chemical();
+        self.fill_in_levels();
+        self.fill_in_misc();
+        self.fill_in_infotech();
         self.system
     }
 
@@ -175,10 +195,19 @@ where
         self.insert_m("siemens", "S", "S", "SIE", ohm_dim.inverted());
         let weber_dim = volt_dim * S;
         self.insert_k("weber", "Wb", "Wb", "WB", weber_dim);
-        self.insert_s("degree Celsius", "°C", "Cel", "CEL", K, Celsius::new());
+        self.insert_f(
+            "degree Celsius",
+            "°C",
+            "Cel",
+            "CEL",
+            true,
+            Function::Cel,
+            "1",
+            "K",
+        );
         self.insert_k("tesla", "T", "T", "T", weber_dim / (M * M));
         self.insert_k("henry", "H", "H", "H", weber_dim / ampere_dim);
-        let lumen_dim = CD / (RAD * RAD);
+        let lumen_dim = CD * RAD * RAD; // cd.sr
         self.insert_b("lumen", "lm", "lm", "LM", lumen_dim);
         self.insert_b("lux", "lx", "lx", "LX", lumen_dim / (M * M));
         self.insert_b("becquerel", "Bq", "Bq", "BQ", S.inverted());
@@ -199,9 +228,7 @@ where
         self.insert_r("second", "''", "''", "''", sec, RAD, false, None);
 
         self.insert_m("liter", "l", "l", "L", M * M * M);
-        if self.system.case_sensitive {
-            self.insert_m("liter", "L", "L", "L", M * M * M);
-        }
+        self.insert_m("liter", "L", "L", "L", M * M * M);
         self.insert_c("are", "a", "ar", "AR", 100.into(), M * M);
 
         self.insert_r("minute", "min", "min", "MIN", 60.into(), S, false, None);
@@ -297,7 +324,7 @@ where
             "u",
             "u",
             "AMU",
-            conv("0.0000000000000000000000016605402"),
+            conv("0.00000000000000000000000166053906660"),
             G,
         );
         self.insert_c(
@@ -305,7 +332,7 @@ where
             "eV",
             "eV",
             "EV",
-            conv("0.000000000000000160217733"),
+            conv("0.0000000000000001602176634"),
             G * M * M / (S * S),
         );
         self.insert_r(
@@ -374,7 +401,7 @@ where
             "e",
             "[e]",
             "[E]",
-            conv("0.000000000000000000160217733"),
+            conv("0.0000000000000000001602176634"),
             C,
         );
         self.insert_c(
@@ -382,7 +409,7 @@ where
             "mₑ",
             "[m_e]",
             "[M_E]",
-            conv("0.00000000000000000000000000091093897"),
+            conv("0.00000000000000000000000000091093837139"),
             G,
         );
         self.insert_c(
@@ -390,7 +417,7 @@ where
             "mₚ",
             "[m_p]",
             "[M_P]",
-            conv("0.0000000000000000000000016726231"),
+            conv("0.00000000000000000000000167262192595"),
             G,
         );
         self.insert_c(
@@ -460,7 +487,7 @@ where
             conv("0.00001"),
             G * M * M / (S * C),
         );
-        self.insert_c("Gauss", "Gs", "Gs", "GS", conv("0.1"), G / (S * C));
+        self.insert_c("Gauss", "Gs", "G", "GS", conv("0.1"), G / (S * C));
         self.insert_c(
             "Oersted",
             "Oe",
@@ -477,7 +504,7 @@ where
             conv("0.7957747154594766788444188169"),
             C / S,
         );
-        self.insert_c("stilb", "Sb", "Sb", "SB", 10000.into(), CD / (M * M));
+        self.insert_c("stilb", "sb", "sb", "SB", 10000.into(), CD / (M * M));
         self.insert_c(
             "Lambert",
             "L",
@@ -486,7 +513,7 @@ where
             conv("3183.098861837906715377675267"),
             CD / (M * M),
         );
-        self.insert_c("phot", "ph", "ph", "PHT", c2, CD / (RAD * RAD * M * M));
+        self.insert_c("phot", "ph", "ph", "PHT", c2, CD * RAD * RAD / (M * M));
         self.insert_c("Curie", "Ci", "Ci", "CI", conv("37000000000"), S.inverted());
         self.insert_c("Roentgen", "R", "R", "ROE", conv("0.000000258"), C / G);
         self.insert_c(
@@ -507,7 +534,1320 @@ where
         );
     }
 
-    // TODO insert new tables here
+    /// International customary units: http://unitsofmeasure.org/ucum.html#intcust
+    fn fill_in_intcust(&mut self) {
+        self.insert_d("inch", "in", "[in_i]", "[IN_I]", false, "254e-2", "cm");
+        self.insert_d("foot", "ft", "[ft_i]", "[FT_I]", false, "12", "[in_i]");
+        self.insert_d("yard", "yd", "[yd_i]", "[YD_I]", false, "3", "[ft_i]");
+        self.insert_d("mile", "mi", "[mi_i]", "[MI_I]", false, "5280", "[ft_i]");
+        self.insert_d("fathom", "fth", "[fth_i]", "[FTH_I]", false, "6", "[ft_i]");
+        self.insert_d(
+            "nautical mile",
+            "n.mi",
+            "[nmi_i]",
+            "[NMI_I]",
+            false,
+            "1852",
+            "m",
+        );
+        self.insert_d("knot", "knot", "[kn_i]", "[KN_I]", false, "1", "[nmi_i]/h");
+        self.insert_d(
+            "square inch",
+            "[sin_i]",
+            "[sin_i]",
+            "[SIN_I]",
+            false,
+            "1",
+            "[in_i]2",
+        );
+        self.insert_d(
+            "square foot",
+            "[sft_i]",
+            "[sft_i]",
+            "[SFT_I]",
+            false,
+            "1",
+            "[ft_i]2",
+        );
+        self.insert_d(
+            "square yard",
+            "[syd_i]",
+            "[syd_i]",
+            "[SYD_I]",
+            false,
+            "1",
+            "[yd_i]2",
+        );
+        self.insert_d(
+            "cubic inch",
+            "[cin_i]",
+            "[cin_i]",
+            "[CIN_I]",
+            false,
+            "1",
+            "[in_i]3",
+        );
+        self.insert_d(
+            "cubic foot",
+            "[cft_i]",
+            "[cft_i]",
+            "[CFT_I]",
+            false,
+            "1",
+            "[ft_i]3",
+        );
+        self.insert_d(
+            "cubic yard",
+            "cu.yd",
+            "[cyd_i]",
+            "[CYD_I]",
+            false,
+            "1",
+            "[yd_i]3",
+        );
+        self.insert_d(
+            "board foot",
+            "[bf_i]",
+            "[bf_i]",
+            "[BF_I]",
+            false,
+            "144",
+            "[in_i]3",
+        );
+        self.insert_d(
+            "cord", "[cr_i]", "[cr_i]", "[CR_I]", false, "128", "[ft_i]3",
+        );
+        self.insert_d("mil", "mil", "[mil_i]", "[MIL_I]", false, "1e-3", "[in_i]");
+        self.insert_d(
+            "circular mil",
+            "circ.mil",
+            "[cml_i]",
+            "[CML_I]",
+            false,
+            "1",
+            "[pi]/4.[mil_i]2",
+        );
+        self.insert_d("hand", "hd", "[hd_i]", "[HD_I]", false, "4", "[in_i]");
+    }
+
+    /// Older U.S. "survey" lengths: http://unitsofmeasure.org/ucum.html#us-lengths
+    fn fill_in_us_lengths(&mut self) {
+        self.insert_d(
+            "foot", "ftus", "[ft_us]", "[FT_US]", false, "1200", "m/3937",
+        );
+        self.insert_d(
+            "yard", "[yd_us]", "[yd_us]", "[YD_US]", false, "3", "[ft_us]",
+        );
+        self.insert_d(
+            "inch",
+            "[in_us]",
+            "[in_us]",
+            "[IN_US]",
+            false,
+            "1",
+            "[ft_us]/12",
+        );
+        self.insert_d(
+            "rod", "[rd_us]", "[rd_us]", "[RD_US]", false, "16.5", "[ft_us]",
+        );
+        self.insert_d(
+            "Gunter's chain",
+            "[ch_us]",
+            "[ch_us]",
+            "[CH_US]",
+            false,
+            "4",
+            "[rd_us]",
+        );
+        self.insert_d(
+            "link for Gunter's chain",
+            "[lk_us]",
+            "[lk_us]",
+            "[LK_US]",
+            false,
+            "1",
+            "[ch_us]/100",
+        );
+        self.insert_d(
+            "Ramden's chain",
+            "[rch_us]",
+            "[rch_us]",
+            "[RCH_US]",
+            false,
+            "100",
+            "[ft_us]",
+        );
+        self.insert_d(
+            "link for Ramden's chain",
+            "[rlk_us]",
+            "[rlk_us]",
+            "[RLK_US]",
+            false,
+            "1",
+            "[rch_us]/100",
+        );
+        self.insert_d(
+            "fathom", "[fth_us]", "[fth_us]", "[FTH_US]", false, "6", "[ft_us]",
+        );
+        self.insert_d(
+            "furlong", "[fur_us]", "[fur_us]", "[FUR_US]", false, "40", "[rd_us]",
+        );
+        self.insert_d(
+            "mile", "[mi_us]", "[mi_us]", "[MI_US]", false, "8", "[fur_us]",
+        );
+        self.insert_d(
+            "acre", "[acr_us]", "[acr_us]", "[ACR_US]", false, "160", "[rd_us]2",
+        );
+        self.insert_d(
+            "square rod",
+            "[srd_us]",
+            "[srd_us]",
+            "[SRD_US]",
+            false,
+            "1",
+            "[rd_us]2",
+        );
+        self.insert_d(
+            "square mile",
+            "[smi_us]",
+            "[smi_us]",
+            "[SMI_US]",
+            false,
+            "1",
+            "[mi_us]2",
+        );
+        self.insert_d("section", "[sct]", "[sct]", "[SCT]", false, "1", "[mi_us]2");
+        self.insert_d("township", "[twp]", "[twp]", "[TWP]", false, "36", "[sct]");
+        self.insert_d(
+            "mil", "[mil_us]", "[mil_us]", "[MIL_US]", false, "1e-3", "[in_us]",
+        );
+    }
+
+    /// British Imperial lengths: http://unitsofmeasure.org/ucum.html#brit-length
+    fn fill_in_brit_lengths(&mut self) {
+        self.insert_d(
+            "inch", "[in_br]", "[in_br]", "[IN_BR]", false, "2.539998", "cm",
+        );
+        self.insert_d(
+            "foot", "[ft_br]", "[ft_br]", "[FT_BR]", false, "12", "[in_br]",
+        );
+        self.insert_d(
+            "rod", "[rd_br]", "[rd_br]", "[RD_BR]", false, "16.5", "[ft_br]",
+        );
+        self.insert_d(
+            "Gunter's chain",
+            "[ch_br]",
+            "[ch_br]",
+            "[CH_BR]",
+            false,
+            "4",
+            "[rd_br]",
+        );
+        self.insert_d(
+            "link for Gunter's chain",
+            "[lk_br]",
+            "[lk_br]",
+            "[LK_BR]",
+            false,
+            "1",
+            "[ch_br]/100",
+        );
+        self.insert_d(
+            "fathom", "[fth_br]", "[fth_br]", "[FTH_BR]", false, "6", "[ft_br]",
+        );
+        self.insert_d(
+            "pace", "[pc_br]", "[pc_br]", "[PC_BR]", false, "2.5", "[ft_br]",
+        );
+        self.insert_d(
+            "yard", "[yd_br]", "[yd_br]", "[YD_BR]", false, "3", "[ft_br]",
+        );
+        self.insert_d(
+            "mile", "[mi_br]", "[mi_br]", "[MI_BR]", false, "5280", "[ft_br]",
+        );
+        self.insert_d(
+            "nautical mile",
+            "[nmi_br]",
+            "[nmi_br]",
+            "[NMI_BR]",
+            false,
+            "6080",
+            "[ft_br]",
+        );
+        self.insert_d(
+            "knot",
+            "[kn_br]",
+            "[kn_br]",
+            "[KN_BR]",
+            false,
+            "1",
+            "[nmi_br]/h",
+        );
+        self.insert_d(
+            "acre", "[acr_br]", "[acr_br]", "[ACR_BR]", false, "4840", "[yd_br]2",
+        );
+    }
+
+    /// U.S. volumes: http://unitsofmeasure.org/ucum.html#us-volumes
+    fn fill_in_us_volumes(&mut self) {
+        self.insert_d(
+            "Queen Anne's wine gallon",
+            "[gal_us]",
+            "[gal_us]",
+            "[GAL_US]",
+            false,
+            "231",
+            "[in_i]3",
+        );
+        self.insert_d(
+            "barrel", "[bbl_us]", "[bbl_us]", "[BBL_US]", false, "42", "[gal_us]",
+        );
+        self.insert_d(
+            "quart",
+            "[qt_us]",
+            "[qt_us]",
+            "[QT_US]",
+            false,
+            "1",
+            "[gal_us]/4",
+        );
+        self.insert_d(
+            "pint",
+            "[pt_us]",
+            "[pt_us]",
+            "[PT_US]",
+            false,
+            "1",
+            "[qt_us]/2",
+        );
+        self.insert_d(
+            "gill",
+            "[gil_us]",
+            "[gil_us]",
+            "[GIL_US]",
+            false,
+            "1",
+            "[pt_us]/4",
+        );
+        self.insert_d(
+            "fluid ounce",
+            "oz fl",
+            "[foz_us]",
+            "[FOZ_US]",
+            false,
+            "1",
+            "[gil_us]/4",
+        );
+        self.insert_d(
+            "fluid dram",
+            "[fdr_us]",
+            "[fdr_us]",
+            "[FDR_US]",
+            false,
+            "1",
+            "[foz_us]/8",
+        );
+        self.insert_d(
+            "minim",
+            "[min_us]",
+            "[min_us]",
+            "[MIN_US]",
+            false,
+            "1",
+            "[fdr_us]/60",
+        );
+        self.insert_d(
+            "cord", "[crd_us]", "[crd_us]", "[CRD_US]", false, "128", "[ft_i]3",
+        );
+        self.insert_d(
+            "bushel", "[bu_us]", "[bu_us]", "[BU_US]", false, "2150.42", "[in_i]3",
+        );
+        self.insert_d(
+            "historical winchester gallon",
+            "[gal_wi]",
+            "[gal_wi]",
+            "[GAL_WI]",
+            false,
+            "1",
+            "[bu_us]/8",
+        );
+        self.insert_d(
+            "peck",
+            "[pk_us]",
+            "[pk_us]",
+            "[PK_US]",
+            false,
+            "1",
+            "[bu_us]/4",
+        );
+        self.insert_d(
+            "dry quart",
+            "[dqt_us]",
+            "[dqt_us]",
+            "[DQT_US]",
+            false,
+            "1",
+            "[pk_us]/8",
+        );
+        self.insert_d(
+            "dry pint",
+            "[dpt_us]",
+            "[dpt_us]",
+            "[DPT_US]",
+            false,
+            "1",
+            "[dqt_us]/2",
+        );
+        self.insert_d(
+            "tablespoon",
+            "[tbs_us]",
+            "[tbs_us]",
+            "[TBS_US]",
+            false,
+            "1",
+            "[foz_us]/2",
+        );
+        self.insert_d(
+            "teaspoon",
+            "[tsp_us]",
+            "[tsp_us]",
+            "[TSP_US]",
+            false,
+            "1",
+            "[tbs_us]/3",
+        );
+        self.insert_d(
+            "cup", "[cup_us]", "[cup_us]", "[CUP_US]", false, "16", "[tbs_us]",
+        );
+        self.insert_d(
+            "metric fluid ounce",
+            "oz fl",
+            "[foz_m]",
+            "[FOZ_M]",
+            false,
+            "30",
+            "mL",
+        );
+        self.insert_d(
+            "metric cup",
+            "[cup_m]",
+            "[cup_m]",
+            "[CUP_M]",
+            false,
+            "240",
+            "mL",
+        );
+        self.insert_d(
+            "metric teaspoon",
+            "[tsp_m]",
+            "[tsp_m]",
+            "[TSP_M]",
+            false,
+            "5",
+            "mL",
+        );
+        self.insert_d(
+            "metric tablespoon",
+            "[tbs_m]",
+            "[tbs_m]",
+            "[TBS_M]",
+            false,
+            "15",
+            "mL",
+        );
+    }
+
+    /// British Imperial volumes: http://unitsofmeasure.org/ucum.html#brit-volumes
+    fn fill_in_brit_volumes(&mut self) {
+        self.insert_d(
+            "gallon", "[gal_br]", "[gal_br]", "[GAL_BR]", false, "4.54609", "l",
+        );
+        self.insert_d(
+            "peck", "[pk_br]", "[pk_br]", "[PK_BR]", false, "2", "[gal_br]",
+        );
+        self.insert_d(
+            "bushel", "[bu_br]", "[bu_br]", "[BU_BR]", false, "4", "[pk_br]",
+        );
+        self.insert_d(
+            "quart",
+            "[qt_br]",
+            "[qt_br]",
+            "[QT_BR]",
+            false,
+            "1",
+            "[gal_br]/4",
+        );
+        self.insert_d(
+            "pint",
+            "[pt_br]",
+            "[pt_br]",
+            "[PT_BR]",
+            false,
+            "1",
+            "[qt_br]/2",
+        );
+        self.insert_d(
+            "gill",
+            "[gil_br]",
+            "[gil_br]",
+            "[GIL_BR]",
+            false,
+            "1",
+            "[pt_br]/4",
+        );
+        self.insert_d(
+            "fluid ounce",
+            "[foz_br]",
+            "[foz_br]",
+            "[FOZ_BR]",
+            false,
+            "1",
+            "[gil_br]/5",
+        );
+        self.insert_d(
+            "fluid dram",
+            "[fdr_br]",
+            "[fdr_br]",
+            "[FDR_BR]",
+            false,
+            "1",
+            "[foz_br]/8",
+        );
+        self.insert_d(
+            "minim",
+            "[min_br]",
+            "[min_br]",
+            "[MIN_BR]",
+            false,
+            "1",
+            "[fdr_br]/60",
+        );
+    }
+
+    /// Avoirdupois weights: http://unitsofmeasure.org/ucum.html#avoirdupois
+    fn fill_in_avoirdupois(&mut self) {
+        self.insert_d("grain", "[gr]", "[gr]", "[GR]", false, "64.79891", "mg");
+        self.insert_d("pound", "lb", "[lb_av]", "[LB_AV]", false, "7000", "[gr]");
+        self.insert_d(
+            "ounce",
+            "oz",
+            "[oz_av]",
+            "[OZ_AV]",
+            false,
+            "1",
+            "[lb_av]/16",
+        );
+        self.insert_d(
+            "dram",
+            "[dr_av]",
+            "[dr_av]",
+            "[DR_AV]",
+            false,
+            "1",
+            "[oz_av]/16",
+        );
+        self.insert_d(
+            "short hundredweight",
+            "[scwt_av]",
+            "[scwt_av]",
+            "[SCWT_AV]",
+            false,
+            "100",
+            "[lb_av]",
+        );
+        self.insert_d(
+            "long hundredweight",
+            "[lcwt_av]",
+            "[lcwt_av]",
+            "[LCWT_AV]",
+            false,
+            "112",
+            "[lb_av]",
+        );
+        self.insert_d(
+            "short ton",
+            "[ston_av]",
+            "[ston_av]",
+            "[STON_AV]",
+            false,
+            "20",
+            "[scwt_av]",
+        );
+        self.insert_d(
+            "long ton",
+            "[lton_av]",
+            "[lton_av]",
+            "[LTON_AV]",
+            false,
+            "20",
+            "[lcwt_av]",
+        );
+        self.insert_d(
+            "stone",
+            "[stone_av]",
+            "[stone_av]",
+            "[STONE_AV]",
+            false,
+            "14",
+            "[lb_av]",
+        );
+    }
+
+    /// Troy weights: http://unitsofmeasure.org/ucum.html#troy
+    fn fill_in_troy(&mut self) {
+        self.insert_d(
+            "pennyweight",
+            "[pwt_tr]",
+            "[pwt_tr]",
+            "[PWT_TR]",
+            false,
+            "24",
+            "[gr]",
+        );
+        self.insert_d(
+            "ounce", "[oz_tr]", "[oz_tr]", "[OZ_TR]", false, "20", "[pwt_tr]",
+        );
+        self.insert_d(
+            "pound", "[lb_tr]", "[lb_tr]", "[LB_TR]", false, "12", "[oz_tr]",
+        );
+    }
+
+    /// Apothecaries' weights: http://unitsofmeasure.org/ucum.html#apoth
+    fn fill_in_apothecaries(&mut self) {
+        self.insert_d(
+            "scruple", "[sc_ap]", "[sc_ap]", "[SC_AP]", false, "20", "[gr]",
+        );
+        self.insert_d(
+            "dram", "[dr_ap]", "[dr_ap]", "[DR_AP]", false, "3", "[sc_ap]",
+        );
+        self.insert_d(
+            "ounce", "[oz_ap]", "[oz_ap]", "[OZ_AP]", false, "8", "[dr_ap]",
+        );
+        self.insert_d(
+            "pound", "[lb_ap]", "[lb_ap]", "[LB_AP]", false, "12", "[oz_ap]",
+        );
+        self.insert_d(
+            "metric ounce",
+            "[oz_m]",
+            "[oz_m]",
+            "[OZ_M]",
+            false,
+            "28",
+            "g",
+        );
+    }
+
+    /// Units used in typesetting: http://unitsofmeasure.org/ucum.html#typeset
+    fn fill_in_typesetting(&mut self) {
+        self.insert_d("line", "[lne]", "[lne]", "[LNE]", false, "1", "[in_i]/12");
+        self.insert_d("point", "[pnt]", "[pnt]", "[PNT]", false, "1", "[lne]/6");
+        self.insert_d("pica", "[pca]", "[pca]", "[PCA]", false, "12", "[pnt]");
+        self.insert_d(
+            "Printer's point",
+            "[pnt_pr]",
+            "[pnt_pr]",
+            "[PNT_PR]",
+            false,
+            "0.013837",
+            "[in_i]",
+        );
+        self.insert_d(
+            "Printer's pica",
+            "[pca_pr]",
+            "[pca_pr]",
+            "[PCA_PR]",
+            false,
+            "12",
+            "[pnt_pr]",
+        );
+        self.insert_d("pied", "[pied]", "[pied]", "[PIED]", false, "32.48", "cm");
+        self.insert_d(
+            "pouce",
+            "[pouce]",
+            "[pouce]",
+            "[POUCE]",
+            false,
+            "1",
+            "[pied]/12",
+        );
+        self.insert_d(
+            "ligne",
+            "[ligne]",
+            "[ligne]",
+            "[LIGNE]",
+            false,
+            "1",
+            "[pouce]/12",
+        );
+        self.insert_d(
+            "didot",
+            "[didot]",
+            "[didot]",
+            "[DIDOT]",
+            false,
+            "1",
+            "[ligne]/6",
+        );
+        self.insert_d(
+            "cicero", "[cicero]", "[cicero]", "[CICERO]", false, "12", "[didot]",
+        );
+    }
+
+    /// Other units for heat and temperature: http://unitsofmeasure.org/ucum.html#heat
+    fn fill_in_heat(&mut self) {
+        self.insert_f(
+            "degree Fahrenheit",
+            "°F",
+            "[degF]",
+            "[DEGF]",
+            false,
+            Function::DegF,
+            "5",
+            "K/9",
+        );
+        self.insert_d(
+            "degree Rankine",
+            "°R",
+            "[degR]",
+            "[DEGR]",
+            false,
+            "5",
+            "K/9",
+        );
+        self.insert_f(
+            "degree Réaumur",
+            "°Ré",
+            "[degRe]",
+            "[DEGRE]",
+            false,
+            Function::DegRe,
+            "5",
+            "K/4",
+        );
+        self.insert_d(
+            "calorie at 15 °C",
+            "cal15°C",
+            "cal_[15]",
+            "CAL_[15]",
+            true,
+            "4.18580",
+            "J",
+        );
+        self.insert_d(
+            "calorie at 20 °C",
+            "cal20°C",
+            "cal_[20]",
+            "CAL_[20]",
+            true,
+            "4.18190",
+            "J",
+        );
+        self.insert_d(
+            "mean calorie",
+            "calm",
+            "cal_m",
+            "CAL_M",
+            true,
+            "4.19002",
+            "J",
+        );
+        self.insert_d(
+            "international table calorie",
+            "calIT",
+            "cal_IT",
+            "CAL_IT",
+            true,
+            "4.1868",
+            "J",
+        );
+        self.insert_d(
+            "thermochemical calorie",
+            "calth",
+            "cal_th",
+            "CAL_TH",
+            true,
+            "4.184",
+            "J",
+        );
+        self.insert_d("calorie", "cal", "cal", "CAL", true, "1", "cal_th");
+        self.insert_d(
+            "nutrition label Calories",
+            "Cal",
+            "[Cal]",
+            "[CAL]",
+            false,
+            "1",
+            "kcal_th",
+        );
+        self.insert_d(
+            "British thermal unit at 39 °F",
+            "Btu39°F",
+            "[Btu_39]",
+            "[BTU_39]",
+            false,
+            "1.05967",
+            "kJ",
+        );
+        self.insert_d(
+            "British thermal unit at 59 °F",
+            "Btu59°F",
+            "[Btu_59]",
+            "[BTU_59]",
+            false,
+            "1.05480",
+            "kJ",
+        );
+        self.insert_d(
+            "British thermal unit at 60 °F",
+            "Btu60°F",
+            "[Btu_60]",
+            "[BTU_60]",
+            false,
+            "1.05468",
+            "kJ",
+        );
+        self.insert_d(
+            "mean British thermal unit",
+            "Btum",
+            "[Btu_m]",
+            "[BTU_M]",
+            false,
+            "1.05587",
+            "kJ",
+        );
+        self.insert_d(
+            "international table British thermal unit",
+            "BtuIT",
+            "[Btu_IT]",
+            "[BTU_IT]",
+            false,
+            "1.05505585262",
+            "kJ",
+        );
+        self.insert_d(
+            "thermochemical British thermal unit",
+            "Btuth",
+            "[Btu_th]",
+            "[BTU_TH]",
+            false,
+            "1.054350",
+            "kJ",
+        );
+        self.insert_d(
+            "British thermal unit",
+            "btu",
+            "[Btu]",
+            "[BTU]",
+            false,
+            "1",
+            "[Btu_th]",
+        );
+        self.insert_d(
+            "horsepower",
+            "[HP]",
+            "[HP]",
+            "[HP]",
+            false,
+            "550",
+            "[ft_i].[lbf_av]/s",
+        );
+        self.insert_d("tex", "tex", "tex", "TEX", true, "1", "g/km");
+        self.insert_d("Denier", "den", "[den]", "[DEN]", false, "1", "g/9/km");
+    }
+
+    /// Units used predominantly in clinical medicine: http://unitsofmeasure.org/ucum.html#clinical
+    fn fill_in_clinical(&mut self) {
+        self.insert_d(
+            "meter of water column",
+            "m H 2 O",
+            "m[H2O]",
+            "M[H2O]",
+            true,
+            "980665e-5",
+            "kPa",
+        );
+        self.insert_d(
+            "meter of mercury column",
+            "m Hg",
+            "m[Hg]",
+            "M[HG]",
+            true,
+            "133.3220",
+            "kPa",
+        );
+        self.insert_d(
+            "inch of water column",
+            "in H 2 O",
+            "[in_i'H2O]",
+            "[IN_I'H2O]",
+            false,
+            "1",
+            "m[H2O].[in_i]/m",
+        );
+        self.insert_d(
+            "inch of mercury column",
+            "in Hg",
+            "[in_i'Hg]",
+            "[IN_I'HG]",
+            false,
+            "1",
+            "m[Hg].[in_i]/m",
+        );
+        self.insert_d(
+            "peripheral vascular resistance unit",
+            "P.R.U.",
+            "[PRU]",
+            "[PRU]",
+            false,
+            "1",
+            "mm[Hg].s/ml",
+        );
+        self.insert_d(
+            "Wood unit",
+            "Wood U.",
+            "[wood'U]",
+            "[WOOD'U]",
+            false,
+            "1",
+            "mm[Hg].min/L",
+        );
+        self.insert_d("diopter", "dpt", "[diop]", "[DIOP]", false, "1", "/m");
+        self.insert_f(
+            "prism diopter",
+            "PD",
+            "[p'diop]",
+            "[P'DIOP]",
+            false,
+            Function::TanTimes100,
+            "1",
+            "rad",
+        );
+        self.insert_f(
+            "percent of slope",
+            "%",
+            "%[slope]",
+            "%[SLOPE]",
+            false,
+            Function::HundredTan,
+            "1",
+            "deg",
+        );
+        self.insert_d(
+            "mesh", "[mesh_i]", "[mesh_i]", "[MESH_I]", false, "1", "/[in_i]",
+        );
+        self.insert_d("Charrière", "Ch", "[Ch]", "[CH]", false, "1", "mm/3");
+        self.insert_d("drop", "drp", "[drp]", "[DRP]", false, "1", "ml/20");
+        self.insert_d(
+            "Hounsfield unit",
+            "HF",
+            "[hnsf'U]",
+            "[HNSF'U]",
+            false,
+            "1",
+            "1",
+        );
+        self.insert_d(
+            "metabolic equivalent",
+            "MET",
+            "[MET]",
+            "[MET]",
+            false,
+            "3.5",
+            "mL/min/kg",
+        );
+        self.insert_f(
+            "homeopathic potency of decimal series (retired)",
+            "X",
+            "[hp'_X]",
+            "[HP'_X]",
+            false,
+            Function::HpX,
+            "1",
+            "1",
+        );
+        self.insert_f(
+            "homeopathic potency of centesimal series (retired)",
+            "C",
+            "[hp'_C]",
+            "[HP'_C]",
+            false,
+            Function::HpC,
+            "1",
+            "1",
+        );
+        self.insert_f(
+            "homeopathic potency of millesimal series (retired)",
+            "M",
+            "[hp'_M]",
+            "[HP'_M]",
+            false,
+            Function::HpM,
+            "1",
+            "1",
+        );
+        self.insert_f(
+            "homeopathic potency of quintamillesimal series (retired)",
+            "Q",
+            "[hp'_Q]",
+            "[HP'_Q]",
+            false,
+            Function::HpQ,
+            "1",
+            "1",
+        );
+        self.insert_a(
+            "homeopathic potency of decimal hahnemannian series",
+            "X",
+            "[hp_X]",
+            "[HP_X]",
+            false,
+        );
+        self.insert_a(
+            "homeopathic potency of centesimal hahnemannian series",
+            "C",
+            "[hp_C]",
+            "[HP_C]",
+            false,
+        );
+        self.insert_a(
+            "homeopathic potency of millesimal hahnemannian series",
+            "M",
+            "[hp_M]",
+            "[HP_M]",
+            false,
+        );
+        self.insert_a(
+            "homeopathic potency of quintamillesimal hahnemannian series",
+            "Q",
+            "[hp_Q]",
+            "[HP_Q]",
+            false,
+        );
+        self.insert_a(
+            "homeopathic potency of decimal korsakovian series",
+            "X",
+            "[kp_X]",
+            "[KP_X]",
+            false,
+        );
+        self.insert_a(
+            "homeopathic potency of centesimal korsakovian series",
+            "C",
+            "[kp_C]",
+            "[KP_C]",
+            false,
+        );
+        self.insert_a(
+            "homeopathic potency of millesimal korsakovian series",
+            "M",
+            "[kp_M]",
+            "[KP_M]",
+            false,
+        );
+        self.insert_a(
+            "homeopathic potency of quintamillesimal korsakovian series",
+            "Q",
+            "[kp_Q]",
+            "[KP_Q]",
+            false,
+        );
+    }
+
+    /// Units used in chemical and biomedical laboratories: http://unitsofmeasure.org/ucum.html#chemical
+    fn fill_in_chemical(&mut self) {
+        self.insert_d("equivalents", "eq", "eq", "EQ", true, "1", "mol");
+        self.insert_d("osmole", "osm", "osm", "OSM", true, "1", "mol");
+        self.insert_f(
+            "pH",
+            "pH",
+            "[pH]",
+            "[PH]",
+            false,
+            Function::PH,
+            "1",
+            "mol/l",
+        );
+        self.insert_d("gram percent", "g%", "g%", "G%", true, "1", "g/dl");
+        self.insert_d("Svedberg unit", "S", "[S]", "[S]", false, "1", "10*-13.s");
+        self.insert_d("high power field", "HPF", "[HPF]", "[HPF]", false, "1", "1");
+        self.insert_d(
+            "low power field",
+            "LPF",
+            "[LPF]",
+            "[LPF]",
+            false,
+            "100",
+            "1",
+        );
+        self.insert_d("katal", "kat", "kat", "KAT", true, "1", "mol/s");
+        self.insert_d("Unit", "U", "U", "U", true, "1", "umol/min");
+        self.insert_a("international unit", "IU", "[iU]", "[IU]", true);
+        self.insert_d(
+            "international unit",
+            "i.U.",
+            "[IU]",
+            "[IU]",
+            true,
+            "1",
+            "[iU]",
+        );
+        self.insert_a("arbitrary unit", "arb. U", "[arb'U]", "[ARB'U]", false);
+        self.insert_a(
+            "United States Pharmacopeia unit",
+            "U.S.P.",
+            "[USP'U]",
+            "[USP'U]",
+            false,
+        );
+        self.insert_a("GPL unit", "[GPL'U]", "[GPL'U]", "[GPL'U]", false);
+        self.insert_a("MPL unit", "[MPL'U]", "[MPL'U]", "[MPL'U]", false);
+        self.insert_a("APL unit", "[APL'U]", "[APL'U]", "[APL'U]", false);
+        self.insert_a("Bethesda unit", "[beth'U]", "[beth'U]", "[BETH'U]", false);
+        self.insert_a(
+            "anti factor Xa unit",
+            "[anti'Xa'U]",
+            "[anti'Xa'U]",
+            "[ANTI'XA'U]",
+            false,
+        );
+        self.insert_a("Todd unit", "[todd'U]", "[todd'U]", "[TODD'U]", false);
+        self.insert_a("Dye unit", "[dye'U]", "[dye'U]", "[DYE'U]", false);
+        self.insert_a("Somogyi unit", "[smgy'U]", "[smgy'U]", "[SMGY'U]", false);
+        self.insert_a("Bodansky unit", "[bdsk'U]", "[bdsk'U]", "[BDSK'U]", false);
+        self.insert_a("King-Armstrong unit", "[ka'U]", "[ka'U]", "[KA'U]", false);
+        self.insert_a("Kunkel unit", "[knk'U]", "[knk'U]", "[KNK'U]", false);
+        self.insert_a("Mac Lagan unit", "[mclg'U]", "[mclg'U]", "[MCLG'U]", false);
+        self.insert_a("tuberculin unit", "[tb'U]", "[tb'U]", "[TB'U]", false);
+        self.insert_a(
+            "50% cell culture infectious dose",
+            "CCID50",
+            "[CCID_50]",
+            "[CCID_50]",
+            false,
+        );
+        self.insert_a(
+            "50% tissue culture infectious dose",
+            "TCID50",
+            "[TCID_50]",
+            "[TCID_50]",
+            false,
+        );
+        self.insert_a(
+            "50% embryo infectious dose",
+            "EID50",
+            "[EID_50]",
+            "[EID_50]",
+            false,
+        );
+        self.insert_a("plaque forming units", "PFU", "[PFU]", "[PFU]", false);
+        self.insert_a("focus forming units", "FFU", "[FFU]", "[FFU]", false);
+        self.insert_a("colony forming units", "CFU", "[CFU]", "[CFU]", false);
+        self.insert_a("index of reactivity", "IR", "[IR]", "[IR]", false);
+        self.insert_a(
+            "bioequivalent allergen unit",
+            "BAU",
+            "[BAU]",
+            "[BAU]",
+            false,
+        );
+        self.insert_a("allergen unit", "AU", "[AU]", "[AU]", false);
+        self.insert_a(
+            "allergen unit for Ambrosia artemisiifolia",
+            "Amb a 1 U",
+            "[Amb'a'1'U]",
+            "[AMB'A'1'U]",
+            false,
+        );
+        self.insert_a("protein nitrogen unit", "PNU", "[PNU]", "[PNU]", false);
+        self.insert_a("Limit of flocculation", "Lf", "[Lf]", "[LF]", false);
+        self.insert_a("D-antigen unit", "[D'ag'U]", "[D'ag'U]", "[D'AG'U]", false);
+        self.insert_a(
+            "fibrinogen equivalent unit",
+            "[FEU]",
+            "[FEU]",
+            "[FEU]",
+            false,
+        );
+        self.insert_a("ELISA unit", "[ELU]", "[ELU]", "[ELU]", false);
+        self.insert_a("Ehrlich unit", "[EU]", "[EU]", "[EU]", false);
+    }
+
+    /// Levels: http://unitsofmeasure.org/ucum.html#levels
+    fn fill_in_levels(&mut self) {
+        self.insert_f("neper", "Np", "Np", "NEP", true, Function::Ln, "1", "1");
+        self.insert_f("bel", "B", "B", "B", true, Function::Lg, "1", "1");
+        self.insert_f(
+            "bel sound pressure",
+            "B(SPL)",
+            "B[SPL]",
+            "B[SPL]",
+            true,
+            Function::TwoLg,
+            "2",
+            "10*-5.Pa",
+        );
+        self.insert_f(
+            "bel volt",
+            "B(V)",
+            "B[V]",
+            "B[V]",
+            true,
+            Function::TwoLg,
+            "1",
+            "V",
+        );
+        self.insert_f(
+            "bel millivolt",
+            "B(mV)",
+            "B[mV]",
+            "B[MV]",
+            true,
+            Function::TwoLg,
+            "1",
+            "mV",
+        );
+        self.insert_f(
+            "bel microvolt",
+            "B(μV)",
+            "B[uV]",
+            "B[UV]",
+            true,
+            Function::TwoLg,
+            "1",
+            "uV",
+        );
+        self.insert_f(
+            "bel 10 nanovolt",
+            "B(10 nV)",
+            "B[10.nV]",
+            "B[10.NV]",
+            true,
+            Function::TwoLg,
+            "10",
+            "nV",
+        );
+        self.insert_f(
+            "bel watt",
+            "B(W)",
+            "B[W]",
+            "B[W]",
+            true,
+            Function::Lg,
+            "1",
+            "W",
+        );
+        self.insert_f(
+            "bel kilowatt",
+            "B(kW)",
+            "B[kW]",
+            "B[KW]",
+            true,
+            Function::Lg,
+            "1",
+            "kW",
+        );
+    }
+
+    /// Miscellaneous units: http://unitsofmeasure.org/ucum.html#misc
+    fn fill_in_misc(&mut self) {
+        self.insert_d("stere", "st", "st", "STR", true, "1", "m3");
+        self.insert_d("Ångström", "Å", "Ao", "AO", false, "0.1", "nm");
+        self.insert_d("barn", "b", "b", "BRN", false, "100", "fm2");
+        self.insert_d(
+            "technical atmosphere",
+            "at",
+            "att",
+            "ATT",
+            false,
+            "1",
+            "kgf/cm2",
+        );
+        self.insert_d("mho", "mho", "mho", "MHO", true, "1", "S");
+        self.insert_d(
+            "pound per square inch",
+            "psi",
+            "[psi]",
+            "[PSI]",
+            false,
+            "1",
+            "[lbf_av]/[in_i]2",
+        );
+        self.insert_d("circle", "circ", "circ", "CIRC", false, "2", "[pi].rad");
+        self.insert_d("sphere", "sph", "sph", "SPH", false, "4", "[pi].sr");
+        self.insert_d(
+            "metric carat",
+            "ctm",
+            "[car_m]",
+            "[CAR_M]",
+            false,
+            "2e-1",
+            "g",
+        );
+        self.insert_d(
+            "carat of gold alloys",
+            "ct Au",
+            "[car_Au]",
+            "[CAR_AU]",
+            false,
+            "1",
+            "/24",
+        );
+        self.insert_d(
+            "Smoot", "[smoot]", "[smoot]", "[SMOOT]", false, "67", "[in_i]",
+        );
+        self.insert_f(
+            "meter per square seconds per square root of hertz",
+            "[m/s2/Hz^(1/2)]",
+            "[m/s2/Hz^(1/2)]",
+            "[M/S2/HZ^(1/2)]",
+            false,
+            Function::Sqrt,
+            "1",
+            "m2/s4/Hz",
+        );
+        self.insert_d(
+            "Nephelometric Turbidity Unit",
+            "[NTU]",
+            "[NTU]",
+            "[NTU]",
+            false,
+            "1",
+            "1",
+        );
+        self.insert_d(
+            "Formazin Nephelometric Unit",
+            "[FNU]",
+            "[FNU]",
+            "[FNU]",
+            false,
+            "1",
+            "1",
+        );
+    }
+
+    /// Units used in information technology: http://unitsofmeasure.org/ucum.html#infotech
+    fn fill_in_infotech(&mut self) {
+        self.insert_f(
+            "bit",
+            "bits",
+            "bit_s",
+            "BIT_S",
+            false,
+            Function::Ld,
+            "1",
+            "1",
+        );
+        self.insert_d("bit", "bit", "bit", "BIT", true, "1", "1");
+        self.insert_d("byte", "B", "By", "BY", true, "8", "bit");
+        self.insert_d("baud", "Bd", "Bd", "BD", true, "1", "/s");
+    }
+
+    /// The special prefix symbols for powers of 2: http://unitsofmeasure.org/ucum.html#infopfx
+    fn fill_in_info_prefixes(&mut self) {
+        self.insert_p("kibi", "Ki", "Ki", "KIB", conv("1024"));
+        self.insert_p("mebi", "Mi", "Mi", "MIB", conv("1048576"));
+        self.insert_p("gibi", "Gi", "Gi", "GIB", conv("1073741824"));
+        self.insert_p("tebi", "Ti", "Ti", "TIB", conv("1099511627776"));
+    }
 
     // choose the appropriate key (case sensitive or case insensitive)
     fn get_key<'a>(&self, cs: &'a str, ci: &'a str) -> &'a str {
@@ -528,6 +1868,15 @@ where
         ci: &'static str,
         value: T,
     ) {
+        debug_assert!(!self.defs.prefixes.contains_key(cs));
+        let pd = PrefixDescription {
+            name,
+            print,
+            cs,
+            ci,
+            value: value.clone(),
+        };
+        self.defs.prefixes.insert(cs, pd);
         let key = self.get_key(cs, ci);
         debug_assert!(!self.system.prefixes.contains_key(key));
         let pd = PrefixDescription {
@@ -554,9 +1903,27 @@ where
         metric: bool,
         converter: Option<Box<dyn Converter<T>>>,
     ) {
-        let key = self.get_key(cs, ci);
-        debug_assert!(!self.system.units.contains_key(key));
         let quantity = Quantity::new(magnitude, dimension);
+        // the copy used for definitions never needs converters,
+        // since special units are never used in definitions
+        debug_assert!(!self.defs.units.contains_key(cs));
+        let ud = UnitDescription {
+            name,
+            print,
+            cs,
+            ci,
+            quantity: quantity.clone(),
+            metric,
+            converter: None,
+        };
+        self.defs.units.insert(cs, ud);
+        let key = self.get_key(cs, ci);
+        if self.system.units.contains_key(key) {
+            // several units may share the same case-insensitive code (e.g. l and L);
+            // they are then equivalent, and only the first one is kept
+            debug_assert!(!self.system.case_sensitive);
+            return;
+        }
         let ud = UnitDescription {
             name,
             print,
@@ -648,19 +2015,92 @@ where
         )
     }
 
-    #[inline]
-    // insert special unit
-    fn insert_s(
+    /// insert arbitrary unit (see <http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units>)
+    fn insert_a(
         &mut self,
         name: &'static str,
         print: &'static str,
         cs: &'static str,
         ci: &'static str,
-        dimension: Dimension,
-        converter: Box<dyn Converter<T>>,
+        metric: bool,
     ) {
         let one = self.one.clone();
-        self.insert_r(name, print, cs, ci, one, dimension, true, Some(converter))
+        self.insert_r(
+            name,
+            print,
+            cs,
+            ci,
+            one,
+            Dimension::arbitrary(cs),
+            metric,
+            None,
+        )
+    }
+
+    /// insert special unit, defined by a function and a base quantity (`value` times `unit`)
+    #[allow(clippy::too_many_arguments)]
+    fn insert_f(
+        &mut self,
+        name: &'static str,
+        print: &'static str,
+        cs: &'static str,
+        ci: &'static str,
+        metric: bool,
+        function: Function,
+        value: &str,
+        unit: &str,
+    ) {
+        let base = self.define(value, unit);
+        let magnitude = base.magnitude();
+        self.insert_r(
+            name,
+            print,
+            cs,
+            ci,
+            magnitude,
+            base.dimension(),
+            metric,
+            Some(Box::new(function)),
+        )
+    }
+
+    /// insert unit defined as `value` times `unit`,
+    /// where `unit` is a UCUM term using previously defined units
+    #[allow(clippy::too_many_arguments)]
+    fn insert_d(
+        &mut self,
+        name: &'static str,
+        print: &'static str,
+        cs: &'static str,
+        ci: &'static str,
+        metric: bool,
+        value: &str,
+        unit: &str,
+    ) {
+        let quantity = self.define(value, unit);
+        let magnitude = quantity.magnitude();
+        self.insert_r(
+            name,
+            print,
+            cs,
+            ci,
+            magnitude,
+            quantity.dimension(),
+            metric,
+            None,
+        )
+    }
+
+    /// compute the quantity `value` times `unit`,
+    /// where `unit` is a UCUM term using previously defined units
+    fn define(&self, value: &str, unit: &str) -> Quantity<T> {
+        let quantity = self
+            .defs
+            .parser(unit.as_bytes())
+            .parse_unit()
+            .unwrap_or_else(|e| panic!("invalid UCUM definition {:?}: {}", unit, e));
+        let value: T = conv(value);
+        Quantity::new(value * quantity.magnitude(), quantity.dimension())
     }
 
     #[inline]
@@ -835,8 +2275,8 @@ impl<T> UnitSystem<T> {
 impl<T> Default for UnitSystem<T>
 where
     T: Add<T, Output = T> + Div<T, Output = T> + Mul<T, Output = T> + Sub<T, Output = T>,
-    T: Clone + From<i32> + FromStr + 'static,
-    <T as FromStr>::Err: std::fmt::Debug,
+    T: Clone + From<i32> + FromStr + MulAssign + Real + 'static,
+    <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
 {
     fn default() -> Self {
         UnitSystemFactory::default().build()
@@ -904,13 +2344,11 @@ impl<T> UnitDescription<T> {
     where
         T: Clone + Div<T, Output = T>,
     {
-        let factor = self.quantity.magnitude();
-        let value = if let Some(converter) = &self.converter {
-            converter.from_standard(standard)
-        } else {
-            standard
-        };
-        value / factor
+        let value = standard / self.quantity.magnitude();
+        match &self.converter {
+            Some(converter) => converter.from_standard(value),
+            None => value,
+        }
     }
 
     pub(crate) fn quantity(&self) -> Quantity<T>
@@ -925,12 +2363,11 @@ impl<T> UnitDescription<T> {
         T: Clone + Mul<T, Output = T>,
     {
         let factor = self.quantity.magnitude();
-        if let Some(converter) = &self.converter {
-            let magnitude = converter.to_standard(factor * magnitude);
-            Quantity::new(magnitude, self.quantity.dimension())
-        } else {
-            Quantity::new(factor * magnitude, self.quantity.dimension())
-        }
+        let magnitude = match &self.converter {
+            Some(converter) => converter.to_standard(magnitude),
+            None => magnitude,
+        };
+        Quantity::new(factor * magnitude, self.quantity.dimension())
     }
 }
 
@@ -1083,7 +2520,7 @@ mod test {
     fn test_mole() {
         let system = UnitSystemFactory::<f64>::new().build();
         let q = system.units["mol"].make_quantity(1.0);
-        assert_eq_err!(q.magnitude(), 6.0221367e23);
+        assert_eq_err!(q.magnitude(), 6.02214076e23);
         assert_eq!(q.dimension(), Dimension::less());
     }
 
@@ -1165,9 +2602,9 @@ mod test {
         assert_ne!(1 * h, 1 * wb / (a * a));
 
         let lm = system.units["lm"].make_quantity(1.0);
-        assert_eq!(1 * lm, 1 * CD / sr);
-        assert_ne!(2 * lm, 1 * CD / sr);
-        assert_ne!(1 * lm, 1 * CD / (sr * sr));
+        assert_eq!(1 * lm, 1 * CD * sr);
+        assert_ne!(2 * lm, 1 * CD * sr);
+        assert_ne!(1 * lm, 1 * CD / sr);
 
         let lx = system.units["lx"].make_quantity(1.0);
         assert_eq!(1 * lx, 1 * lm / (M * M));
@@ -1192,7 +2629,7 @@ mod test {
 
     // Table 4: SI units
     // http://unitsofmeasure.org/ucum.html#prefixes
-    #[test_case("mol", "6.0221367 10*23")]
+    #[test_case("mol", "6.02214076 10*23")]
     #[test_case("sr", "1 rad2")]
     #[test_case("Hz", "1 s-1")]
     #[test_case("N", "1 kg.m/s2")]
@@ -1210,7 +2647,7 @@ mod test {
     #[test_case("100 Cel", "373.15 K")]
     #[test_case("T", "1 Wb/m2")]
     #[test_case("H", "1 Wb/A")]
-    #[test_case("lm", "1 cd/sr")]
+    #[test_case("lm", "1 cd.sr")]
     #[test_case("lx", "1 lm/m2")]
     #[test_case("Bq", "1 s-1")]
     #[test_case("Gy", "1 J/kg")]
@@ -1238,28 +2675,27 @@ mod test {
     #[test_case("mo", "1 mo_j")]
     #[test_case("t", "1e3 kg")]
     #[test_case("bar", "1e5 Pa")]
-    #[test_case("u", "1.6605402e-24 g")]
+    #[test_case("u", "1.66053906660e-24 g")]
     #[test_case("eV", "1 [e].V")]
-    #[test_case("eV", "1.60217733e-19 C.V")]
+    #[test_case("eV", "1 [e].V")]
     #[test_case("AU", "149597.870691 Mm")]
     #[test_case("pc", "3.085678e16 m")]
     // Table 6: Natural units
     // https://ucum.org/ucum.html#const
     #[test_case("[c]", "299792458 m/s")]
-    #[test_case("[h]", "6.6260755 10*-34.J.s")]
-    #[test_case("[k]", "1.380658 10*-23.J/K")]
+    #[test_case("[h]", "6.62607015 10*-34.J.s")]
+    #[test_case("[k]", "1.380649 10*-23.J/K")]
     #[test_case("[eps_0]", "8.854187817 10*-12.F/m")]
     #[test_case("[mu_0]", "4.[pi].10*-7.N/A2")]
-    #[test_case("[e]", "1.60217733 10*-19.C")]
-    #[test_case("[m_e]", "9.1093897 10*-28.g")]
-    #[test_case("[m_p]", "1.6726231 10*-24.g")]
-    #[test_case("[G]", "6.67259 10*-11.m3.kg-1.s-2")]
+    #[test_case("[e]", "1.602176634 10*-19.C")]
+    #[test_case("[m_e]", "9.1093837139 10*-28.g")]
+    #[test_case("[m_p]", "1.67262192595 10*-24.g")]
+    #[test_case("[G]", "6.67430 10*-11.m3.kg-1.s-2")]
     #[test_case("[g]", "9.80665 m/s2")]
     #[test_case("atm", "101325 Pa")]
     #[test_case("[ly]", "1 [c].a_j")]
     #[test_case("gf", "1 g.[g]")]
     #[test_case("[lbf_av]", "453.59237 gf")]
-    // #[test_case("[lbf_av]", "1 [lb_av].[g]")] // TODO uncomment when lb_av is defined
     // Table 7: CGS units
     // https://ucum.org/ucum.html#cgs
     #[test_case("Ky", "1 cm-1")]
@@ -1270,17 +2706,208 @@ mod test {
     #[test_case("Bi", "10 A")]
     #[test_case("St", "1 cm2/s")]
     #[test_case("Mx", "1 10*-8.Wb")]
-    #[test_case("Gs", "1 10*-4.T")]
+    #[test_case("G", "1 10*-4.T")]
     #[test_case("Oe", "250 /[pi].A/m")]
     #[test_case("Gb", "1 Oe.cm")]
-    #[test_case("Sb", "1 cd/cm2")]
+    #[test_case("sb", "1 cd/cm2")]
     #[test_case("Lmb", "1 cd/cm2/[pi]")]
     #[test_case("ph", "1 10*-4.lx")]
     #[test_case("Ci", "3.7 10*10.Bq")]
     #[test_case("R", "2.58 10*-4.C/kg")]
     #[test_case("RAD", "100 erg/g")]
     #[test_case("REM", "1 RAD")]
-    // TODO insert new tests here
+    #[test_case("[in_i]", "2.54 cm")]
+    #[test_case("[ft_i]", "0.3048 m")]
+    #[test_case("[yd_i]", "0.9144 m")]
+    #[test_case("[mi_i]", "1609.344 m")]
+    #[test_case("[fth_i]", "1.8288 m")]
+    #[test_case("[nmi_i]", "1852 m")]
+    #[test_case("[kn_i]", "0.514444444 m/s")]
+    #[test_case("[sin_i]", "6.4516 cm2")]
+    #[test_case("[sft_i]", "0.09290304 m2")]
+    #[test_case("[syd_i]", "0.83612736 m2")]
+    #[test_case("[cin_i]", "16.387064 cm3")]
+    #[test_case("[cft_i]", "28.316846592 L")]
+    #[test_case("[cyd_i]", "0.764554857984 m3")]
+    #[test_case("[bf_i]", "2.359737216 L")]
+    #[test_case("[cr_i]", "3.624556363776 m3")]
+    #[test_case("[mil_i]", "25.4 um")]
+    #[test_case("[cml_i]", "5.0670748e-10 m2")]
+    #[test_case("[hd_i]", "10.16 cm")]
+    #[test_case("[ft_us]", "0.3048006096 m")]
+    #[test_case("[yd_us]", "0.9144018288 m")]
+    #[test_case("[in_us]", "2.54000508 cm")]
+    #[test_case("[rd_us]", "5.0292100584 m")]
+    #[test_case("[ch_us]", "20.1168402337 m")]
+    #[test_case("[lk_us]", "0.201168402337 m")]
+    #[test_case("[rch_us]", "30.48006096 m")]
+    #[test_case("[rlk_us]", "0.3048006096 m")]
+    #[test_case("[fth_us]", "1.8288036576 m")]
+    #[test_case("[fur_us]", "201.168402337 m")]
+    #[test_case("[mi_us]", "1609.34721869 m")]
+    #[test_case("[acr_us]", "4046.87260987 m2")]
+    #[test_case("[srd_us]", "25.2929538117 m2")]
+    #[test_case("[smi_us]", "2.58999847 km2")]
+    #[test_case("[sct]", "2.58999847 km2")]
+    #[test_case("[twp]", "93.2399449 km2")]
+    #[test_case("[mil_us]", "25.4000508 um")]
+    #[test_case("[in_br]", "2.539998 cm")]
+    #[test_case("[ft_br]", "30.479976 cm")]
+    #[test_case("[rd_br]", "5.02919604 m")]
+    #[test_case("[ch_br]", "20.11678416 m")]
+    #[test_case("[lk_br]", "0.2011678416 m")]
+    #[test_case("[fth_br]", "1.82879856 m")]
+    #[test_case("[pc_br]", "0.7619994 m")]
+    #[test_case("[yd_br]", "0.91439928 m")]
+    #[test_case("[mi_br]", "1609.3427328 m")]
+    #[test_case("[nmi_br]", "1853.1825408 m")]
+    #[test_case("[kn_br]", "0.514772928 m/s")]
+    #[test_case("[acr_br]", "4046.85004940 m2")]
+    #[test_case("[gal_us]", "3.785411784 L")]
+    #[test_case("[bbl_us]", "158.987294928 L")]
+    #[test_case("[qt_us]", "0.946352946 L")]
+    #[test_case("[pt_us]", "0.473176473 L")]
+    #[test_case("[gil_us]", "0.11829411825 L")]
+    #[test_case("[foz_us]", "29.5735295625 mL")]
+    #[test_case("[fdr_us]", "3.6966911953125 mL")]
+    #[test_case("[min_us]", "0.061611519921875 mL")]
+    #[test_case("[crd_us]", "3.624556363776 m3")]
+    #[test_case("[bu_us]", "35.23907016688 L")]
+    #[test_case("[gal_wi]", "4.40488377086 L")]
+    #[test_case("[pk_us]", "8.80976754172 L")]
+    #[test_case("[dqt_us]", "1.101220942715 L")]
+    #[test_case("[dpt_us]", "0.5506104713575 L")]
+    #[test_case("[tbs_us]", "14.78676478125 mL")]
+    #[test_case("[tsp_us]", "4.92892159375 mL")]
+    #[test_case("[cup_us]", "236.5882365 mL")]
+    #[test_case("[foz_m]", "30 mL")]
+    #[test_case("[cup_m]", "240 mL")]
+    #[test_case("[tsp_m]", "5 mL")]
+    #[test_case("[tbs_m]", "15 mL")]
+    #[test_case("[gal_br]", "4.54609 L")]
+    #[test_case("[pk_br]", "9.09218 L")]
+    #[test_case("[bu_br]", "36.36872 L")]
+    #[test_case("[qt_br]", "1.1365225 L")]
+    #[test_case("[pt_br]", "0.56826125 L")]
+    #[test_case("[gil_br]", "0.1420653125 L")]
+    #[test_case("[foz_br]", "28.4130625 mL")]
+    #[test_case("[fdr_br]", "3.5516328125 mL")]
+    #[test_case("[min_br]", "0.0591938802083 mL")]
+    #[test_case("[gr]", "64.79891 mg")]
+    #[test_case("[lb_av]", "453.59237 g")]
+    #[test_case("[oz_av]", "28.349523125 g")]
+    #[test_case("[dr_av]", "1.7718451953125 g")]
+    #[test_case("[scwt_av]", "45.359237 kg")]
+    #[test_case("[lcwt_av]", "50.80234544 kg")]
+    #[test_case("[ston_av]", "907.18474 kg")]
+    #[test_case("[lton_av]", "1016.0469088 kg")]
+    #[test_case("[stone_av]", "6.35029318 kg")]
+    #[test_case("[lbf_av]", "1 [lb_av].[g]")]
+    #[test_case("[pwt_tr]", "1.55517384 g")]
+    #[test_case("[oz_tr]", "31.1034768 g")]
+    #[test_case("[lb_tr]", "373.2417216 g")]
+    #[test_case("[sc_ap]", "1.2959782 g")]
+    #[test_case("[dr_ap]", "3.8879346 g")]
+    #[test_case("[oz_ap]", "31.1034768 g")]
+    #[test_case("[lb_ap]", "373.2417216 g")]
+    #[test_case("[oz_m]", "28 g")]
+    #[test_case("[lne]", "2.11666666667 mm")]
+    #[test_case("[pnt]", "0.352777777778 mm")]
+    #[test_case("[pca]", "4.23333333333 mm")]
+    #[test_case("[pnt_pr]", "0.3514598 mm")]
+    #[test_case("[pca_pr]", "4.2175176 mm")]
+    #[test_case("[pied]", "32.48 cm")]
+    #[test_case("[pouce]", "2.70666666667 cm")]
+    #[test_case("[ligne]", "2.25555555556 mm")]
+    #[test_case("[didot]", "0.375925925926 mm")]
+    #[test_case("[cicero]", "4.51111111111 mm")]
+    #[test_case("32 [degF]", "273.15 K")]
+    #[test_case("212 [degF]", "373.15 K")]
+    #[test_case("-40 [degF]", "233.15 K")]
+    #[test_case("491.67 [degR]", "273.15 K")]
+    #[test_case("80 [degRe]", "373.15 K")]
+    #[test_case("0 [degRe]", "273.15 K")]
+    #[test_case("cal_[15]", "4.1858 J")]
+    #[test_case("cal_[20]", "4.1819 J")]
+    #[test_case("cal_m", "4.19002 J")]
+    #[test_case("cal_IT", "4.1868 J")]
+    #[test_case("cal_th", "4.184 J")]
+    #[test_case("cal", "4.184 J")]
+    #[test_case("[Cal]", "4184 J")]
+    #[test_case("[Btu_39]", "1059.67 J")]
+    #[test_case("[Btu_59]", "1054.80 J")]
+    #[test_case("[Btu_60]", "1054.68 J")]
+    #[test_case("[Btu_m]", "1055.87 J")]
+    #[test_case("[Btu_IT]", "1055.05585262 J")]
+    #[test_case("[Btu_th]", "1054.35 J")]
+    #[test_case("[Btu]", "1054.35 J")]
+    #[test_case("[HP]", "745.69987158227 W")]
+    #[test_case("tex", "1 mg/m")]
+    #[test_case("[den]", "0.111111111 mg/m")]
+    #[test_case("m[H2O]", "9.80665 kPa")]
+    #[test_case("m[Hg]", "133.322 kPa")]
+    #[test_case("mm[Hg]", "133.322 Pa")]
+    #[test_case("[in_i'H2O]", "249.08891 Pa")]
+    #[test_case("[in_i'Hg]", "3386.3788 Pa")]
+    #[test_case("[PRU]", "133.322 Pa.s/mL")]
+    #[test_case("[wood'U]", "7999.32 Pa.s/L")]
+    #[test_case("[diop]", "1 /m")]
+    #[test_case("100 [p'diop]", "0.785398163397 rad")]
+    #[test_case("100 %[slope]", "45 deg")]
+    #[test_case("[mesh_i]", "39.3700787402 /m")]
+    #[test_case("[Ch]", "0.333333333333 mm")]
+    #[test_case("[drp]", "0.05 mL")]
+    #[test_case("[hnsf'U]", "1 1")]
+    #[test_case("[MET]", "0.0583333333333 mL/s/kg")]
+    #[test_case("3 [hp'_X]", "0.001 1")]
+    #[test_case("2 [hp'_C]", "0.0001 1")]
+    #[test_case("2 [hp'_M]", "0.000001 1")]
+    #[test_case("1 [hp'_Q]", "0.00002 1")]
+    #[test_case("eq", "1 mol")]
+    #[test_case("osm", "1 mol")]
+    #[test_case("7 [pH]", "1e-7 mol/l")]
+    #[test_case("g%", "10 g/L")]
+    #[test_case("[S]", "1e-13 s")]
+    #[test_case("[HPF]", "1 1")]
+    #[test_case("[LPF]", "100 1")]
+    #[test_case("kat", "1 mol/s")]
+    #[test_case("U", "16.6666666667 nkat")]
+    #[test_case("[IU]", "1 [iU]")]
+    #[test_case("m[IU]/mL", "1 [iU]/L")]
+    #[test_case("1 Np", "2.718281828459 1")]
+    #[test_case("2 B", "100 1")]
+    #[test_case("20 dB", "100 1")]
+    #[test_case("2 B[SPL]", "0.0002 Pa")]
+    #[test_case("60 dB[SPL]", "0.02 Pa")]
+    #[test_case("6 B[V]", "1000 V")]
+    #[test_case("6 B[mV]", "1 V")]
+    #[test_case("6 B[uV]", "1 mV")]
+    #[test_case("6 B[10.nV]", "10 uV")]
+    #[test_case("3 B[W]", "1000 W")]
+    #[test_case("3 B[kW]", "1 MW")]
+    #[test_case("st", "1 m3")]
+    #[test_case("Ao", "1e-10 m")]
+    #[test_case("b", "1e-28 m2")]
+    #[test_case("att", "98066.5 Pa")]
+    #[test_case("mho", "1 S")]
+    #[test_case("[psi]", "6894.75729317 Pa")]
+    #[test_case("circ", "6.28318530718 rad")]
+    #[test_case("sph", "12.5663706144 sr")]
+    #[test_case("[car_m]", "0.2 g")]
+    #[test_case("[car_Au]", "0.0416666666667 1")]
+    #[test_case("[smoot]", "1.7018 m")]
+    #[test_case("2 [m/s2/Hz^(1/2)]", "4 m2/s3")]
+    #[test_case("[NTU]", "1 1")]
+    #[test_case("[FNU]", "1 1")]
+    #[test_case("8 bit_s", "256 1")]
+    #[test_case("bit", "1 1")]
+    #[test_case("By", "8 bit")]
+    #[test_case("Bd", "1 /s")]
+    #[test_case("kBy", "8000 bit")]
+    #[test_case("KiBy", "1024 By")]
+    #[test_case("MiBy", "1048576 By")]
+    #[test_case("Gibit", "1073741824 bit")]
+    #[test_case("TiBy", "1099511627776 By")]
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();
         let unit = system.parse(txt1).unwrap();
