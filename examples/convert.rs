@@ -38,7 +38,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             );
             exit(-4);
         }
-        println!("{} {}", q.magnitude() / u.magnitude(), &args[1],);
+        println!("{} {}", q.magnitude() / u.magnitude(), args[1],);
     }
     Ok(())
 }

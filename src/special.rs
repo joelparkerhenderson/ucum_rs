@@ -1,5 +1,5 @@
 //! Special units conversion funcions.
-//! See http://unitsofmeasure.org/ucum.html#section-Special-Units-on-non-ratio-Scales
+//! See <http://unitsofmeasure.org/ucum.html#section-Special-Units-on-non-ratio-Scales>
 
 use super::*;
 use std::fmt;

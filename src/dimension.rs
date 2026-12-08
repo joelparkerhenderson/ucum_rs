@@ -1,6 +1,6 @@
 //! Representation of the dimension of units and quantities.
 //!
-//! See http://unitsofmeasure.org/ucum.html#section-Semantics
+//! See <http://unitsofmeasure.org/ucum.html#section-Semantics>
 
 use super::*;
 use std::fmt;
@@ -104,7 +104,7 @@ impl Dimension {
         Standard([0, 0, 0, 0, 0, 0, 1])
     }
 
-    /// An arbitrary dimension (see http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units).
+    /// An arbitrary dimension (see <http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units>).
     #[inline]
     pub const fn arbitrary(name: &'static str) -> Dimension {
         Arbitrary(name)
@@ -302,7 +302,7 @@ mod test {
         assert_eq!(u[BaseDimension::ElectricCharge], 0);
         assert_eq!(u[BaseDimension::LuminousIntensity], 0);
         assert_eq!(base::DIMLESS, u);
-        assert_eq!(&format!("{}", &u), "");
+        assert_eq!(&format!("{}", u), "");
     }
 
     #[test]
@@ -316,7 +316,7 @@ mod test {
         assert_eq!(m[BaseDimension::ElectricCharge], 0);
         assert_eq!(m[BaseDimension::LuminousIntensity], 0);
         assert_eq!(base::M, m);
-        assert_eq!(&format!("{}", &m), "m");
+        assert_eq!(&format!("{}", m), "m");
     }
 
     #[test]
@@ -330,7 +330,7 @@ mod test {
         assert_eq!(s[BaseDimension::ElectricCharge], 0);
         assert_eq!(s[BaseDimension::LuminousIntensity], 0);
         assert_eq!(base::S, s);
-        assert_eq!(&format!("{}", &s), "s");
+        assert_eq!(&format!("{}", s), "s");
     }
 
     #[test]
@@ -344,7 +344,7 @@ mod test {
         assert_eq!(g[BaseDimension::ElectricCharge], 0);
         assert_eq!(g[BaseDimension::LuminousIntensity], 0);
         assert_eq!(base::G, g);
-        assert_eq!(&format!("{}", &g), "g");
+        assert_eq!(&format!("{}", g), "g");
     }
 
     #[test]
@@ -358,7 +358,7 @@ mod test {
         assert_eq!(rad[BaseDimension::ElectricCharge], 0);
         assert_eq!(rad[BaseDimension::LuminousIntensity], 0);
         assert_eq!(base::RAD, rad);
-        assert_eq!(&format!("{}", &rad), "rad");
+        assert_eq!(&format!("{}", rad), "rad");
     }
 
     #[test]
@@ -372,7 +372,7 @@ mod test {
         assert_eq!(k[BaseDimension::ElectricCharge], 0);
         assert_eq!(k[BaseDimension::LuminousIntensity], 0);
         assert_eq!(base::K, k);
-        assert_eq!(&format!("{}", &k), "K");
+        assert_eq!(&format!("{}", k), "K");
     }
 
     #[test]
@@ -386,7 +386,7 @@ mod test {
         assert_eq!(c[BaseDimension::ElectricCharge], 1);
         assert_eq!(c[BaseDimension::LuminousIntensity], 0);
         assert_eq!(base::C, c);
-        assert_eq!(&format!("{}", &c), "C");
+        assert_eq!(&format!("{}", c), "C");
     }
 
     #[test]
@@ -400,7 +400,7 @@ mod test {
         assert_eq!(cd[BaseDimension::ElectricCharge], 0);
         assert_eq!(cd[BaseDimension::LuminousIntensity], 1);
         assert_eq!(base::CD, cd);
-        assert_eq!(&format!("{}", &cd), "cd");
+        assert_eq!(&format!("{}", cd), "cd");
     }
 
     #[test]
@@ -413,7 +413,7 @@ mod test {
         assert_eq!(m2[BaseDimension::Temperature], 0);
         assert_eq!(m2[BaseDimension::ElectricCharge], 0);
         assert_eq!(m2[BaseDimension::LuminousIntensity], 0);
-        assert_eq!(&format!("{}", &m2), "m²");
+        assert_eq!(&format!("{}", m2), "m²");
     }
 
     #[test]
@@ -426,7 +426,7 @@ mod test {
         assert_eq!(ms[BaseDimension::Temperature], 0);
         assert_eq!(ms[BaseDimension::ElectricCharge], 0);
         assert_eq!(ms[BaseDimension::LuminousIntensity], 0);
-        assert_eq!(&format!("{}", &ms), "m.s");
+        assert_eq!(&format!("{}", ms), "m.s");
     }
 
     #[test]
@@ -439,7 +439,7 @@ mod test {
         assert_eq!(mps[BaseDimension::Temperature], 0);
         assert_eq!(mps[BaseDimension::ElectricCharge], 0);
         assert_eq!(mps[BaseDimension::LuminousIntensity], 0);
-        assert_eq!(&format!("{}", &mps), "m.s⁻¹");
+        assert_eq!(&format!("{}", mps), "m.s⁻¹");
     }
 
     #[test]
@@ -452,7 +452,7 @@ mod test {
         assert_eq!(mps2[BaseDimension::Temperature], 0);
         assert_eq!(mps2[BaseDimension::ElectricCharge], 0);
         assert_eq!(mps2[BaseDimension::LuminousIntensity], 0);
-        assert_eq!(&format!("{}", &mps2), "m.s⁻²");
+        assert_eq!(&format!("{}", mps2), "m.s⁻²");
     }
 
     #[test]
@@ -465,7 +465,7 @@ mod test {
         assert_eq!(mm1[BaseDimension::Temperature], 0);
         assert_eq!(mm1[BaseDimension::ElectricCharge], 0);
         assert_eq!(mm1[BaseDimension::LuminousIntensity], 0);
-        assert_eq!(&format!("{}", &mm1), "m⁻¹");
+        assert_eq!(&format!("{}", mm1), "m⁻¹");
 
         let d = (M * M / S).inverted();
         assert_eq!(d[BaseDimension::Length], -2);
@@ -475,7 +475,7 @@ mod test {
         assert_eq!(d[BaseDimension::Temperature], 0);
         assert_eq!(d[BaseDimension::ElectricCharge], 0);
         assert_eq!(d[BaseDimension::LuminousIntensity], 0);
-        assert_eq!(&format!("{}", &d), "m⁻².s");
+        assert_eq!(&format!("{}", d), "m⁻².s");
     }
 
     #[test]
@@ -489,7 +489,7 @@ mod test {
         assert_eq!(d[BaseDimension::Temperature], 0);
         assert_eq!(d[BaseDimension::ElectricCharge], 0);
         assert_eq!(d[BaseDimension::LuminousIntensity], 0);
-        assert_eq!(&format!("{}", &d), "m⁻¹");
+        assert_eq!(&format!("{}", d), "m⁻¹");
 
         let mut d = M * M / S;
         d.invert();
@@ -500,7 +500,7 @@ mod test {
         assert_eq!(d[BaseDimension::Temperature], 0);
         assert_eq!(d[BaseDimension::ElectricCharge], 0);
         assert_eq!(d[BaseDimension::LuminousIntensity], 0);
-        assert_eq!(&format!("{}", &d), "m⁻².s");
+        assert_eq!(&format!("{}", d), "m⁻².s");
     }
 
     #[test_case([1, 0, 0, 0, 0, 0, 0])]
@@ -515,7 +515,7 @@ mod test {
     fn fmt_ucum(a: [i8; 7]) {
         let system = UnitSystem::<f64>::default();
         let d = Dimension::Standard(a);
-        let txt = format!("{:#}", &d);
+        let txt = format!("{:#}", d);
         let q = system.parse(&txt).unwrap();
         assert_eq!(d, q.dimension());
     }
