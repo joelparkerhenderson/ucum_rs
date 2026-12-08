@@ -460,7 +460,7 @@ where
             conv("0.00001"),
             G * M * M / (S * C),
         );
-        self.insert_c("Gauss", "Gs", "Gs", "GS", conv("0.1"), G / (S * C));
+        self.insert_c("Gauss", "Gs", "G", "GS", conv("0.1"), G / (S * C));
         self.insert_c(
             "Oersted",
             "Oe",
@@ -477,7 +477,7 @@ where
             conv("0.7957747154594766788444188169"),
             C / S,
         );
-        self.insert_c("stilb", "Sb", "Sb", "SB", 10000.into(), CD / (M * M));
+        self.insert_c("stilb", "sb", "sb", "SB", 10000.into(), CD / (M * M));
         self.insert_c(
             "Lambert",
             "L",
@@ -1270,10 +1270,10 @@ mod test {
     #[test_case("Bi", "10 A")]
     #[test_case("St", "1 cm2/s")]
     #[test_case("Mx", "1 10*-8.Wb")]
-    #[test_case("Gs", "1 10*-4.T")]
+    #[test_case("G", "1 10*-4.T")]
     #[test_case("Oe", "250 /[pi].A/m")]
     #[test_case("Gb", "1 Oe.cm")]
-    #[test_case("Sb", "1 cd/cm2")]
+    #[test_case("sb", "1 cd/cm2")]
     #[test_case("Lmb", "1 cd/cm2/[pi]")]
     #[test_case("ph", "1 10*-4.lx")]
     #[test_case("Ci", "3.7 10*10.Bq")]
