@@ -207,7 +207,7 @@ mod test {
     #[test_case("2 Cel2"; "squared")]
     #[test_case("1 Cel-1"; "inverted")]
     #[test_case("1 /Cel"; "per")]
-    #[test_case("1 Cel.1"; "times factor")]
+    #[test_case("1 Cel.m"; "times length")]
     #[test_case("1 g/(Cel)"; "denominator")]
     #[test_case("1 Cel/Cel"; "self ratio")]
     #[test_case("Cel.m"; "no value product")]

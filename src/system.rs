@@ -59,7 +59,7 @@ where
 impl<T> UnitSystemFactory<T>
 where
     T: Add<T, Output = T> + Div<T, Output = T> + Mul<T, Output = T> + Sub<T, Output = T>,
-    T: Clone + From<i8> + FromStr + MulAssign + Real + 'static,
+    T: Clone + From<i8> + FromStr + MulAssign + Real + PartialOrd + 'static,
     <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
 {
     /// Make a factory configured with default options (case-sensitive).
@@ -2172,7 +2172,8 @@ impl<T> UnitSystem<T> {
     /// # Errors
     /// Returns an error if `unit` is not a valid UCUM unit expression
     /// (for example, if it starts with a leading numeric value, is empty,
-    /// contains an unrecognized unit, or combines a special unit with other terms).
+    /// contains an unrecognized unit, or combines a special unit with another unit),
+    /// or if the magnitude is outside the domain of a special unit.
     pub fn make_quantity(&self, value: T, unit: &str) -> UcumResult<Quantity<T>>
     where
         T: Clone + Div<T, Output = T> + From<i8> + FromStr + Mul<T, Output = T> + MulAssign,
@@ -2186,9 +2187,8 @@ impl<T> UnitSystem<T> {
     /// Validate a UCUM `unit` expression without constructing a [`Quantity`],
     /// returning its [`Dimension`] if valid.
     ///
-    /// Special units (such as `Cel` or `[pH]`) are accepted when they stand alone
-    /// (possibly prefixed, parenthesized, or annotated), and rejected when combined
-    /// with other terms or given an explicit exponent.
+    /// Special units (such as `Cel` or `[pH]`) can have a prefix, annotation, or numeric
+    /// scale factor. Combining them with another unit or an explicit exponent is invalid.
     ///
     /// ```
     /// use ucum::dimension::Dimension;
@@ -2209,21 +2209,7 @@ impl<T> UnitSystem<T> {
     {
         let txt = unit.as_bytes();
         let ast = self.parser(txt).parse_to_ast()?;
-        if let AST::Unit {
-            label, exponent: 1, ..
-        } = &*ast
-            && !label.is_empty()
-        {
-            let label_str = std::str::from_utf8(label)
-                .map_err(|_| ast::located_error("invalid unit label", label, txt))?;
-            let (_pd, ud) = self
-                .get_descriptions(label_str)
-                .ok_or_else(|| ast::located_error("unrecognized unit label", label, txt))?;
-            if ud.is_special() {
-                return Ok(ud.dimension());
-            }
-        }
-        Ok(ast.as_unit_quantity_in(self, txt)?.dimension())
+        Ok(ast.resolve(self, txt)?.dimension())
     }
 
     /// Build a [`Parser`] for `txt` using this system.
@@ -2234,8 +2220,7 @@ impl<T> UnitSystem<T> {
 
     /// Express `quantity` in the given `unit`, returning the corresponding magnitude.
     ///
-    /// Special units (such as `Cel`) are supported,
-    /// provided that they constitute the whole of `unit`.
+    /// Special units (such as `Cel`) may be scaled by a prefix or numeric factors.
     ///
     /// ```
     /// use ucum::prelude::*;
@@ -2249,8 +2234,8 @@ impl<T> UnitSystem<T> {
     /// ```
     ///
     /// # Errors
-    /// Returns an error if `unit` is not a valid UCUM unit expression
-    /// or has a dimension incompatible with `quantity`.
+    /// Returns an error if `unit` is invalid, if it has a dimension incompatible with `quantity`, or the magnitude is outside
+    /// the target scale’s domain.
     pub fn convert(&self, quantity: &Quantity<T>, unit: &str) -> UcumResult<T>
     where
         T: Clone + Div<T, Output = T> + From<i8> + FromStr + Mul<T, Output = T> + MulAssign,
@@ -2258,34 +2243,25 @@ impl<T> UnitSystem<T> {
     {
         let txt = unit.as_bytes();
         let ast = self.parser(txt).parse_to_ast()?;
-        if let AST::Unit {
-            label, exponent: 1, ..
-        } = &*ast
-        {
-            let label_str = std::str::from_utf8(label)
-                .map_err(|_| ast::located_error("invalid unit label", label, txt))?;
-            if let Some((pd, ud)) = self.get_descriptions(label_str)
-                && ud.is_special()
-            {
-                if ud.quantity.dimension() != quantity.dimension() {
-                    return Err(ast::located_error("incompatible dimensions", label, txt));
-                }
-                let value = ud.from_standard(quantity.magnitude());
-                return Ok(match pd {
-                    Some(pd) => value / pd.value(),
-                    None => value,
-                });
-            }
+        let resolved = ast.resolve(self, txt)?;
+        if resolved.dimension() != quantity.dimension() {
+            // A leading solidus is represented in the AST as a synthetic numerator of one.
+            let term = txt.trim_ascii_start();
+            let fragment = if term.starts_with(b"/") {
+                &term[..1]
+            } else {
+                ast::ast_fragment(&ast)
+            };
+            return Err(ast::located_error("incompatible dimensions", fragment, txt));
         }
-        let u = ast.as_unit_quantity_in(self, txt)?;
-        if u.dimension() != quantity.dimension() {
-            return Err(ast::located_error(
-                "incompatible dimensions",
-                ast::ast_fragment(&ast),
-                txt,
-            ));
+        match resolved {
+            ResolvedUnit::Ratio(q) => Ok(quantity.magnitude() / q.magnitude()),
+            ResolvedUnit::Special(special) => special
+                .description
+                .try_from_standard(quantity.magnitude())
+                .map(|value| value / special.scale)
+                .map_err(|e| ast::located_error(e.message(), special.label, txt)),
         }
-        Ok(quantity.magnitude() / u.magnitude())
     }
 
     /// Iterate over all `(code, description)` unit entries registered in this system.
@@ -2373,7 +2349,7 @@ impl<T> UnitSystem<T> {
 impl<T> Default for UnitSystem<T>
 where
     T: Add<T, Output = T> + Div<T, Output = T> + Mul<T, Output = T> + Sub<T, Output = T>,
-    T: Clone + From<i8> + FromStr + MulAssign + Real + 'static,
+    T: Clone + From<i8> + FromStr + MulAssign + Real + PartialOrd + 'static,
     <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
 {
     fn default() -> Self {
@@ -2457,6 +2433,7 @@ impl<T> UnitDescription<T> {
     /// Convert a magnitude expressed in standard units
     /// into a magnitude expressed in this unit
     /// (the inverse of [`UnitDescription::make_quantity`]).
+    /// Use [`Self::try_from_standard`] to check the domain of a special unit.
     #[must_use]
     pub fn from_standard(&self, standard: T) -> T
     where
@@ -2469,6 +2446,43 @@ impl<T> UnitDescription<T> {
         }
     }
 
+    /// Express a standard magnitude in this unit, checking the conversion domain.
+    ///
+    /// # Errors
+    /// Returns an error for a magnitude outside the special scale’s domain or range.
+    pub fn try_from_standard(&self, standard: T) -> UcumResult<T>
+    where
+        T: Clone + Div<T, Output = T>,
+    {
+        let value = standard / self.quantity.magnitude();
+        match &self.converter {
+            Some(converter) => converter
+                .checked_from_standard(value)
+                .ok_or_else(|| "value outside special unit domain or range".into()),
+            None => Ok(value),
+        }
+    }
+
+    /// Construct a quantity, checking the domain of the special scale.
+    ///
+    /// # Errors
+    /// Returns an error for a magnitude outside the special scale’s domain or range.
+    pub fn try_make_quantity(&self, magnitude: T) -> UcumResult<Quantity<T>>
+    where
+        T: Clone + Mul<T, Output = T>,
+    {
+        let magnitude = match &self.converter {
+            Some(converter) => converter
+                .checked_to_standard(magnitude)
+                .ok_or("value outside special unit domain or range")?,
+            None => magnitude,
+        };
+        Ok(Quantity::new(
+            self.quantity.magnitude() * magnitude,
+            self.dimension(),
+        ))
+    }
+
     pub(crate) fn quantity(&self) -> Quantity<T>
     where
         T: Clone,
@@ -2479,6 +2493,7 @@ impl<T> UnitDescription<T> {
     /// The quantity corresponding to `magnitude` expressed in this unit.
     ///
     /// For special units (e.g. `Cel`), the unit's conversion function is applied.
+    /// Use [`Self::try_make_quantity`] to check its domain.
     #[must_use]
     pub fn make_quantity(&self, magnitude: T) -> Quantity<T>
     where

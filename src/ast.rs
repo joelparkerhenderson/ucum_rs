@@ -38,9 +38,7 @@ fn combination_error(lhs: Dimension, rhs: Dimension, rhs_ast: &AST<'_>, input: &
 
 /// Error message for special units used in algebraic terms.
 ///
-/// Special units (on non-ratio scales, such as `Cel`) can only be used alone
-/// (possibly prefixed and/or annotated), since multiplying, dividing or raising them
-/// is not meaningful.
+/// Special units may be scaled by numeric factors, but cannot participate in unit algebra.
 pub(crate) const SPECIAL_UNIT_ERROR: &str =
     "special unit cannot be combined with other units or exponents";
 
@@ -62,6 +60,28 @@ pub enum AST<'a> {
     Product(Box<AST<'a>>, Box<AST<'a>>),
     /// The division of two terms (`lhs/rhs`).
     Division(Box<AST<'a>>, Box<AST<'a>>),
+}
+
+/// A ratio scale is fully described by the quantity for one unit. A special
+/// scale must keep its conversion function until the measurement value is known.
+pub(crate) enum ResolvedUnit<'s, 'a, T> {
+    Ratio(Quantity<T>),
+    Special(ScaledSpecial<'s, 'a, T>),
+}
+
+pub(crate) struct ScaledSpecial<'s, 'a, T> {
+    pub(crate) description: &'s UnitDescription<T>,
+    pub(crate) label: &'a [u8],
+    pub(crate) scale: T,
+}
+
+impl<T> ResolvedUnit<'_, '_, T> {
+    pub(crate) fn dimension(&self) -> Dimension {
+        match self {
+            Self::Ratio(q) => q.dimension(),
+            Self::Special(special) => special.description.dimension(),
+        }
+    }
 }
 
 impl<'a> AST<'a> {
@@ -101,12 +121,13 @@ impl<'a> AST<'a> {
     /// Evaluate this AST as a unit, and multiply it by `value`.
     ///
     /// Special units (e.g. `Cel`) are handled correctly
-    /// when they constitute the whole AST.
+    /// including when scaled by numeric factors.
     ///
     /// # Errors
     /// Returns an error if the AST contains an unrecognized or invalid unit,
     /// an invalid or zero factor, an incompatible combination of arbitrary units,
-    /// a dimension exponent overflow, or a special unit used inside a compound term.
+    /// a dimension exponent overflow, an invalid combination of special units,
+    /// or a measurement outside a special unit’s domain.
     pub fn make_quantity<T>(&self, value: T, system: &UnitSystem<T>) -> UcumResult<Quantity<T>>
     where
         T: Clone + Div<T, Output = T> + From<i8> + FromStr + Mul<T, Output = T> + MulAssign,
@@ -141,27 +162,13 @@ impl<'a> AST<'a> {
         T: Clone + Div<T, Output = T> + From<i8> + FromStr + Mul<T, Output = T> + MulAssign,
         <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
     {
-        if let AST::Unit {
-            label, exponent, ..
-        } = self
-            && !label.is_empty()
-            && *exponent == 1
-        {
-            let label_str: &str =
-                from_utf8(label).map_err(|_| located_error("invalid unit label", label, input))?;
-            // handle special unit correctly
-            let (pd, ud) = system
-                .get_descriptions(label_str)
-                .ok_or_else(|| located_error("unrecognized unit label", label, input))?;
-            let value: T = if let Some(pd) = pd {
-                pd.value() * value
-            } else {
-                value
-            };
-            return Ok(ud.make_quantity(value));
+        match self.resolve(system, input)? {
+            ResolvedUnit::Ratio(q) => Ok(Quantity::new(q.magnitude() * value, q.dimension())),
+            ResolvedUnit::Special(special) => special
+                .description
+                .try_make_quantity(special.scale * value)
+                .map_err(|e| located_error(e.message(), special.label, input)),
         }
-        let q = self.as_unit_quantity_in(system, input)?;
-        Ok(Quantity::new(q.magnitude() * value, q.dimension()))
     }
 
     /// Same as [`AST::as_unit_quantity`],
@@ -175,6 +182,36 @@ impl<'a> AST<'a> {
         T: Clone + Div<T, Output = T> + From<i8> + FromStr + Mul<T, Output = T> + MulAssign,
         <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
     {
+        match self.resolve(system, input)? {
+            ResolvedUnit::Ratio(q) => Ok(q),
+            ResolvedUnit::Special(special) => {
+                Err(located_error(SPECIAL_UNIT_ERROR, special.label, input))
+            }
+        }
+    }
+
+    // Only numeric terms can scale a special unit. An expression such as m/m
+    // still contains physical units even though its dimension cancels.
+    fn is_numeric_scale(&self) -> bool {
+        match self {
+            Self::Factor(_) => true,
+            Self::Unit { label, .. } => matches!(*label, b"" | b"10*" | b"10^"),
+            Self::Product(lhs, rhs) | Self::Division(lhs, rhs) => {
+                lhs.is_numeric_scale() && rhs.is_numeric_scale()
+            }
+        }
+    }
+
+    pub(crate) fn resolve<'s, T>(
+        &self,
+        system: &'s UnitSystem<T>,
+        input: &[u8],
+    ) -> UcumResult<ResolvedUnit<'s, 'a, T>>
+    where
+        T: Clone + Div<T, Output = T> + From<i8> + FromStr + Mul<T, Output = T> + MulAssign,
+        <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
+    {
+        use ResolvedUnit::{Ratio, Special};
         match self {
             AST::Factor(txt) => {
                 if txt.is_empty() || !txt.bytes().all(|b| b.is_ascii_digit()) {
@@ -184,7 +221,7 @@ impl<'a> AST<'a> {
                     return Err(located_error("factor can not be 0", txt.as_bytes(), input));
                 }
                 txt.parse()
-                    .map(|value| Quantity::new(value, DIMLESS))
+                    .map(|value| Ratio(Quantity::new(value, DIMLESS)))
                     .map_err(|e| {
                         located_error("can not parse factor", txt.as_bytes(), input)
                             .with_cause(Box::new(e))
@@ -214,7 +251,7 @@ impl<'a> AST<'a> {
                             input,
                         ));
                     }
-                    return Ok(Quantity::new(1.into(), DIMLESS));
+                    return Ok(Ratio(Quantity::new(1.into(), DIMLESS)));
                 }
                 let label_str: &str = from_utf8(label)
                     .map_err(|_| located_error("invalid unit label", label, input))?;
@@ -222,37 +259,56 @@ impl<'a> AST<'a> {
                     .get_descriptions(label_str)
                     .ok_or_else(|| located_error("unrecognized unit label", label, input))?;
                 if ud.is_special() {
-                    return Err(located_error(SPECIAL_UNIT_ERROR, label, input));
+                    if *exponent != 1 {
+                        return Err(located_error(SPECIAL_UNIT_ERROR, label, input));
+                    }
+                    return Ok(Special(ScaledSpecial {
+                        description: ud,
+                        label,
+                        scale: pd.map_or_else(|| 1.into(), PrefixDescription::value),
+                    }));
                 }
                 let mut q = ud.quantity();
                 if let Some(pd) = pd {
                     q = Quantity::new(q.magnitude() * pd.value(), q.dimension());
                 }
                 if *exponent != 1 {
-                    if q.dimension().checked_raise(*exponent).is_none() {
-                        return Err(located_error(DIMENSION_OVERFLOW, label, input));
-                    }
-                    q.raise(*exponent);
+                    q = q
+                        .checked_raise(*exponent)
+                        .ok_or_else(|| located_error(DIMENSION_OVERFLOW, label, input))?;
                 }
-                Ok(q)
+                Ok(Ratio(q))
             }
-            AST::Product(lhs, rhs) => {
-                let lhs_q = lhs.as_unit_quantity_in(system, input)?;
-                let rhs_q = rhs.as_unit_quantity_in(system, input)?;
-                let lhs_dim = lhs_q.dimension();
-                let rhs_dim = rhs_q.dimension();
-                lhs_q
-                    .checked_mul(rhs_q)
-                    .ok_or_else(|| combination_error(lhs_dim, rhs_dim, rhs, input))
-            }
-            AST::Division(lhs, rhs) => {
-                let lhs_q = lhs.as_unit_quantity_in(system, input)?;
-                let rhs_q = rhs.as_unit_quantity_in(system, input)?;
-                let lhs_dim = lhs_q.dimension();
-                let rhs_dim = rhs_q.dimension();
-                lhs_q
-                    .checked_div(rhs_q)
-                    .ok_or_else(|| combination_error(lhs_dim, rhs_dim, rhs, input))
+            AST::Product(lhs, rhs) | AST::Division(lhs, rhs) => {
+                let divide = matches!(self, AST::Division(..));
+                match (lhs.resolve(system, input)?, rhs.resolve(system, input)?) {
+                    (Ratio(left), Ratio(right)) => {
+                        let (ld, rd) = (left.dimension(), right.dimension());
+                        let combined = if divide {
+                            left.checked_div(right)
+                        } else {
+                            left.checked_mul(right)
+                        };
+                        combined
+                            .map(Ratio)
+                            .ok_or_else(|| combination_error(ld, rd, rhs, input))
+                    }
+                    (Special(mut special), Ratio(factor)) if rhs.is_numeric_scale() => {
+                        special.scale = if divide {
+                            special.scale / factor.magnitude()
+                        } else {
+                            special.scale * factor.magnitude()
+                        };
+                        Ok(Special(special))
+                    }
+                    (Ratio(factor), Special(mut special)) if !divide && lhs.is_numeric_scale() => {
+                        special.scale = factor.magnitude() * special.scale;
+                        Ok(Special(special))
+                    }
+                    (Special(special), _) | (_, Special(special)) => {
+                        Err(located_error(SPECIAL_UNIT_ERROR, special.label, input))
+                    }
+                }
             }
         }
     }

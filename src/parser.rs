@@ -24,6 +24,9 @@
 //!   otherwise (false), whitespaces will not be accepted as part of the UCUM string
 //!   (causing the parser to stop or issue an error, depending on the `exhaustive` setting).
 //!
+//! A single trailing annotation is also accepted after a factor or parenthesized term,
+//! as in the UCUM common units. These annotations are discarded.
+//!
 //! # Limits
 //!
 //! To protect against stack exhaustion on untrusted input,
@@ -277,7 +280,10 @@ impl<'s, 't, T> Parser<'s, 't, T> {
             self.depth += 1;
             let ast = self.ast(false);
             self.depth -= 1;
-            ast
+            let ast = ast?;
+            self.maybe_consume_whitespace();
+            self.consume_annotation()?;
+            Ok(ast)
         } else {
             self.components += 1;
             if self.components > MAX_COMPONENTS {
@@ -303,6 +309,8 @@ impl<'s, 't, T> Parser<'s, 't, T> {
                         factor_start,
                     ))
                 } else {
+                    self.maybe_consume_whitespace();
+                    self.consume_annotation()?;
                     Ok(AST::factor(factor))
                 }
             } else {
@@ -770,7 +778,7 @@ mod test {
     #[test_case("m a", AST::unit(b"m", 1, None); "spurious letters after space")]
     #[test_case("m)", AST::unit(b"m", 1, None); "spurious closing paren")]
     #[test_case("m 2 {a} x", AST::unit(b"m", 2, Some(b"a")); "spurious after complex unit")]
-    #[test_case("2 {a} x", AST::factor(b"2"); "spurious annotation after factor")]
+    #[test_case("2 {a} x", AST::factor(b"2"); "annotation after factor")]
     fn ast<'a>(txt: &'a str, ast: Box<AST<'a>>) {
         let txt = txt.as_bytes();
         let units = UnitSystem::<f64>::default();

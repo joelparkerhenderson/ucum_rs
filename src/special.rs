@@ -19,6 +19,16 @@ pub trait Converter<T>: Send + Sync {
     /// into a value expressed in the special unit.
     #[allow(clippy::wrong_self_convention)]
     fn from_standard(&self, value: T) -> T;
+
+    /// Convert to the standard scale, returning `None` for an unsupported value.
+    fn checked_to_standard(&self, value: T) -> Option<T> {
+        Some(self.to_standard(value))
+    }
+
+    /// Convert from the standard scale, returning `None` for an unsupported value.
+    fn checked_from_standard(&self, value: T) -> Option<T> {
+        Some(self.from_standard(value))
+    }
 }
 
 impl<T> fmt::Debug for Box<dyn Converter<T>> {
@@ -69,9 +79,15 @@ where
 /// needed by some UCUM special units (e.g. logarithmic units).
 ///
 /// It is implemented for `f32` and `f64`.
-/// Implement it for your own numeric type in order to use that type in a
-/// [`UnitSystem`].
+/// Custom numeric types used in a [`UnitSystem`] also need [`PartialOrd`]
+/// so special units can check their conversion domains.
 pub trait Real: Sized {
+    /// Whether this is a finite real number. Types with infinities or NaNs
+    /// should override the default for types that represent only finite values.
+    fn is_finite(&self) -> bool {
+        true
+    }
+
     /// The exponential function.
     fn exp(self) -> Self;
     /// The natural logarithm.
@@ -115,6 +131,10 @@ pub trait Real: Sized {
 macro_rules! impl_real {
     ($t: ty) => {
         impl Real for $t {
+            fn is_finite(&self) -> bool {
+                <$t>::is_finite(*self)
+            }
+
             fn exp(self) -> Self {
                 <$t>::exp(self)
             }
@@ -215,9 +235,41 @@ where
     x.ln() / base.ln()
 }
 
+impl Function {
+    fn accepts_special<T: Real + PartialOrd + From<i8>>(&self, v: &T) -> bool {
+        v.is_finite() && (*self != Self::Sqrt || *v >= T::from(0))
+    }
+
+    fn accepts_standard<T>(&self, x: &T) -> bool
+    where
+        T: Real
+            + PartialOrd
+            + From<i8>
+            + Sub<T, Output = T>
+            + Mul<T, Output = T>
+            + Div<T, Output = T>
+            + Clone,
+    {
+        use Function::*;
+        if !x.is_finite() {
+            return false;
+        }
+        match self {
+            Cel | DegF | DegRe => true,
+            Sqrt => *x >= T::from(0),
+            TanTimes100 => {
+                let half_pi = pi::<T>() / T::from(2);
+                *x > T::from(0) - half_pi.clone() && *x < half_pi
+            }
+            HundredTan => *x > T::from(-90) && *x < T::from(90),
+            HpX | HpC | HpM | HpQ | PH | Ln | Lg | TwoLg | Ld => *x > T::from(0),
+        }
+    }
+}
+
 impl<T> Converter<T> for Function
 where
-    T: Real + Clone + From<i8> + FromStr,
+    T: Real + PartialOrd + Clone + From<i8> + FromStr,
     T: Add<T, Output = T> + Sub<T, Output = T> + Mul<T, Output = T> + Div<T, Output = T>,
     <T as FromStr>::Err: fmt::Debug,
 {
@@ -261,6 +313,22 @@ where
             Ld => x.log2(),
             Sqrt => x.sqrt(),
         }
+    }
+
+    fn checked_to_standard(&self, value: T) -> Option<T> {
+        if !self.accepts_special(&value) {
+            return None;
+        }
+        let standard = self.to_standard(value);
+        self.accepts_standard(&standard).then_some(standard)
+    }
+
+    fn checked_from_standard(&self, standard: T) -> Option<T> {
+        if !self.accepts_standard(&standard) {
+            return None;
+        }
+        let value = self.from_standard(standard);
+        self.accepts_special(&value).then_some(value)
     }
 }
 

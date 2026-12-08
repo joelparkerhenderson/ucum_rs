@@ -72,19 +72,33 @@ impl<T> Quantity<T> {
         T: Clone + Div<T, Output = T> + From<i8> + MulAssign,
     {
         let dimension = self.dimension.checked_raise(power)?;
-        let mut base = self.magnitude.clone();
-        let mut acc: T = T::from(1);
-        let mut exp = power.unsigned_abs();
-        while exp > 0 {
-            if exp & 1 == 1 {
-                acc *= base.clone();
+        let positive_power = |mut exp: u8| {
+            let mut base = self.magnitude.clone();
+            let mut acc = T::from(1);
+            while exp > 0 {
+                if exp & 1 == 1 {
+                    acc *= base.clone();
+                }
+                exp >>= 1;
+                if exp > 0 {
+                    base *= base.clone();
+                }
             }
-            exp >>= 1;
-            if exp > 0 {
-                base *= base.clone();
+            acc
+        };
+        let exp = power.unsigned_abs();
+        let magnitude = if power < 0 {
+            // Divide by two half-powers so the full denominator need never fit in T.
+            let half = positive_power(exp / 2);
+            let even = T::from(1) / half.clone() / half;
+            if exp % 2 == 1 {
+                even / self.magnitude.clone()
+            } else {
+                even
             }
-        }
-        let magnitude = if power < 0 { T::from(1) / acc } else { acc };
+        } else {
+            positive_power(exp)
+        };
         Some(Quantity {
             magnitude,
             dimension,
@@ -645,7 +659,10 @@ mod test {
         let cfu = Quantity::new(4.0, Dimension::arbitrary("[CFU]"));
         assert!(iu.checked_mul(cfu).is_none());
         assert!(iu.checked_div(cfu).is_none());
-        assert_eq!(iu.checked_div(iu).unwrap(), Quantity::new(1.0, DIMLESS));
+        assert_eq!(
+            iu.checked_div(iu).unwrap(),
+            Quantity::new(1.0, iu.dimension() / iu.dimension())
+        );
 
         let mut q64 = Quantity::new(3.0_f64, M);
         q64 *= 2.0_f64;
@@ -672,7 +689,7 @@ mod test {
                 standard: [0; 7],
             },
         );
-        assert_eq!(&format!("{}", q), "42");
-        assert_eq!(&format!("{:#}", q), "42");
+        assert_eq!(&format!("{}", q), "42 [iU]/[iU]");
+        assert_eq!(&format!("{:#}", q), "42 [iU]/[iU]");
     }
 }

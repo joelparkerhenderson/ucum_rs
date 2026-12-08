@@ -44,7 +44,7 @@ pub enum Dimension {
     Arbitrary {
         /// The code of the arbitrary unit.
         unit: &'static str,
-        /// The exponent of the arbitrary unit (never 0).
+        /// The net exponent, including zero after cancellation.
         exponent: i8,
         /// The standard part of the dimension.
         standard: [i8; DIMENSION_SIZE],
@@ -146,7 +146,7 @@ impl Dimension {
         self.arbitrary_part().is_some()
     }
 
-    /// Whether this dimension is dimensionless (all base and arbitrary exponents are 0).
+    /// Whether this is a standard dimension with all exponents zero.
     #[inline]
     #[must_use]
     pub fn is_dimensionless(&self) -> bool {
@@ -179,21 +179,21 @@ impl Dimension {
     #[inline]
     fn arbitrary_part(&self) -> Option<(&'static str, i8)> {
         match self {
-            Arbitrary { unit, exponent, .. } if *exponent != 0 => Some((unit, *exponent)),
+            Arbitrary { unit, exponent, .. } => Some((unit, *exponent)),
             _ => None,
         }
     }
 
-    /// Build a dimension from its parts, normalizing a zero arbitrary exponent.
+    /// Build a dimension from its parts, retaining the identity of any arbitrary unit.
     #[inline]
     fn from_parts(arbitrary: Option<(&'static str, i8)>, standard: [i8; DIMENSION_SIZE]) -> Self {
         match arbitrary {
-            Some((unit, exponent)) if exponent != 0 => Arbitrary {
+            Some((unit, exponent)) => Arbitrary {
                 unit,
                 exponent,
                 standard,
             },
-            _ => Standard(standard),
+            None => Standard(standard),
         }
     }
 
@@ -364,17 +364,22 @@ const SUPERSCRIPTS: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', 
 impl fmt::Display for Dimension {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let a = self.standard();
+        let mut wrote_any = false;
+        if let Some((unit, 0)) = self.arbitrary_part() {
+            // A quotient preserves the arbitrary identity and is valid UCUM syntax.
+            write!(f, "{unit}/{unit}")?;
+            wrote_any = true;
+        }
         let factors = self
             .arbitrary_part()
             .into_iter()
             .chain((0..DIMENSION_SIZE).map(|i| (SYMBOL[i], a[i])))
             .filter(|(_, exponent)| *exponent != 0);
-        let mut wrote_any = false;
-        for (i, (symbol, exponent)) in factors.enumerate() {
-            wrote_any = true;
-            if i > 0 {
+        for (symbol, exponent) in factors {
+            if wrote_any {
                 write!(f, ".")?;
             }
+            wrote_any = true;
             write!(f, "{}", symbol)?;
             if exponent == 1 {
                 continue;
@@ -440,15 +445,15 @@ mod test {
         assert_eq!(&format!("{}", iu_per_l), "[iU].m⁻³");
         assert_eq!(&format!("{:#}", iu_per_l), "[iU].m-3");
         assert_eq!(iu_per_l * M * M * M, iu);
-        // same arbitrary unit cancels out
-        assert_eq!(iu_per_l / iu, Dimension::less() / (M * M * M));
-        assert!(!(iu / iu).is_arbitrary());
-        assert_eq!((iu / iu).arbitrary_exponent(), None);
+        // Cancellation retains the arbitrary identity.
+        assert_eq!(iu_per_l / iu, (iu / iu) / (M * M * M));
+        assert!((iu / iu).is_arbitrary());
+        assert_eq!((iu / iu).arbitrary_exponent(), Some(0));
         // raising
         let iu2 = iu.raised(2);
         assert_eq!(iu2.arbitrary_exponent(), Some(2));
         assert_eq!(&format!("{}", iu2 / S), "[iU]².s⁻¹");
-        assert_eq!(iu.inverted() * iu, Dimension::less());
+        assert_eq!(iu.inverted() * iu, iu / iu);
         // different arbitrary units can not be combined
         let arb = Dimension::arbitrary("[arb'U]");
         assert!(iu.checked_mul(arb).is_none());
@@ -699,36 +704,16 @@ mod test {
         assert!(!Dimension::meter().is_dimensionless());
         assert!(!Dimension::arbitrary("[iU]").is_dimensionless());
 
-        let non_canonical = Dimension::Arbitrary {
-            unit: "[iU]",
-            exponent: 0,
-            standard: [0; 7],
-        };
-        assert!(!non_canonical.is_arbitrary());
-        assert!(non_canonical.is_dimensionless());
-        assert_eq!(non_canonical.arbitrary_unit(), None);
-        assert_eq!(non_canonical.arbitrary_exponent(), None);
-        assert_eq!(format!("{}", non_canonical), "");
-        assert_eq!(format!("{:#}", non_canonical), "1");
-
-        // combining a non-canonical zero-exponent Arbitrary with another arbitrary unit works
-        let cfu = Dimension::arbitrary("[CFU]");
-        assert_eq!(non_canonical.checked_mul(cfu), Some(cfu));
-        assert_eq!(non_canonical.checked_raise(2), Some(Dimension::less()));
-
-        // PartialEq, Eq, Hash, Quantity ops, and UnitSystem::convert treat it as Dimension::less()
-        use std::hash::{DefaultHasher, Hash, Hasher};
-        assert_eq!(non_canonical, Dimension::less());
-        let mut h1 = DefaultHasher::new();
-        non_canonical.hash(&mut h1);
-        let mut h2 = DefaultHasher::new();
-        Dimension::less().hash(&mut h2);
-        assert_eq!(h1.finish(), h2.finish());
-
-        let q_nc = Quantity::new(2.0, non_canonical);
-        let q_less = Quantity::new(3.0, Dimension::less());
-        assert_eq!(q_nc + q_less, Quantity::new(5.0, Dimension::less()));
+        let iu = Dimension::arbitrary("[iU]");
+        let cancelled = iu / iu;
+        assert_eq!(cancelled.arbitrary_unit(), Some("[iU]"));
+        assert!(!cancelled.is_dimensionless());
+        assert_eq!(cancelled.checked_mul(Dimension::arbitrary("[CFU]")), None);
+        assert_eq!(cancelled.checked_raise(2), Some(cancelled));
         let system = UnitSystem::<f64>::default();
-        assert_eq!(system.convert(&q_nc, "%").unwrap(), 200.0);
+        for dimension in [cancelled, cancelled / base::S] {
+            let text = format!("{dimension:#}");
+            assert_eq!(system.validate_unit(&text).unwrap(), dimension);
+        }
     }
 }
