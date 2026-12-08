@@ -86,6 +86,7 @@ where
         self.fill_in_apothecaries();
         self.fill_in_typesetting();
         self.fill_in_heat();
+        self.fill_in_clinical();
         // TODO call new table methods here
         self.system
     }
@@ -1349,6 +1350,204 @@ where
         self.insert_d("Denier", "den", "[den]", "[DEN]", false, "1", "g/9/km");
     }
 
+    /// Units used predominantly in clinical medicine: http://unitsofmeasure.org/ucum.html#clinical
+    fn fill_in_clinical(&mut self) {
+        self.insert_d(
+            "meter of water column",
+            "m H 2 O",
+            "m[H2O]",
+            "M[H2O]",
+            true,
+            "980665e-5",
+            "kPa",
+        );
+        self.insert_d(
+            "meter of mercury column",
+            "m Hg",
+            "m[Hg]",
+            "M[HG]",
+            true,
+            "133.3220",
+            "kPa",
+        );
+        self.insert_d(
+            "inch of water column",
+            "in H 2 O",
+            "[in_i'H2O]",
+            "[IN_I'H2O]",
+            false,
+            "1",
+            "m[H2O].[in_i]/m",
+        );
+        self.insert_d(
+            "inch of mercury column",
+            "in Hg",
+            "[in_i'Hg]",
+            "[IN_I'HG]",
+            false,
+            "1",
+            "m[Hg].[in_i]/m",
+        );
+        self.insert_d(
+            "peripheral vascular resistance unit",
+            "P.R.U.",
+            "[PRU]",
+            "[PRU]",
+            false,
+            "1",
+            "mm[Hg].s/ml",
+        );
+        self.insert_d(
+            "Wood unit",
+            "Wood U.",
+            "[wood'U]",
+            "[WOOD'U]",
+            false,
+            "1",
+            "mm[Hg].min/L",
+        );
+        self.insert_d("diopter", "dpt", "[diop]", "[DIOP]", false, "1", "/m");
+        self.insert_f(
+            "prism diopter",
+            "PD",
+            "[p'diop]",
+            "[P'DIOP]",
+            false,
+            Function::TanTimes100,
+            "1",
+            "rad",
+        );
+        self.insert_f(
+            "percent of slope",
+            "%",
+            "%[slope]",
+            "%[SLOPE]",
+            false,
+            Function::HundredTan,
+            "1",
+            "deg",
+        );
+        self.insert_d(
+            "mesh", "[mesh_i]", "[mesh_i]", "[MESH_I]", false, "1", "/[in_i]",
+        );
+        self.insert_d("Charrière", "Ch", "[Ch]", "[CH]", false, "1", "mm/3");
+        self.insert_d("drop", "drp", "[drp]", "[DRP]", false, "1", "ml/20");
+        self.insert_d(
+            "Hounsfield unit",
+            "HF",
+            "[hnsf'U]",
+            "[HNSF'U]",
+            false,
+            "1",
+            "1",
+        );
+        self.insert_d(
+            "metabolic equivalent",
+            "MET",
+            "[MET]",
+            "[MET]",
+            false,
+            "3.5",
+            "mL/min/kg",
+        );
+        self.insert_f(
+            "homeopathic potency of decimal series (retired)",
+            "X",
+            "[hp'_X]",
+            "[HP'_X]",
+            false,
+            Function::HpX,
+            "1",
+            "1",
+        );
+        self.insert_f(
+            "homeopathic potency of centesimal series (retired)",
+            "C",
+            "[hp'_C]",
+            "[HP'_C]",
+            false,
+            Function::HpC,
+            "1",
+            "1",
+        );
+        self.insert_f(
+            "homeopathic potency of millesimal series (retired)",
+            "M",
+            "[hp'_M]",
+            "[HP'_M]",
+            false,
+            Function::HpM,
+            "1",
+            "1",
+        );
+        self.insert_f(
+            "homeopathic potency of quintamillesimal series (retired)",
+            "Q",
+            "[hp'_Q]",
+            "[HP'_Q]",
+            false,
+            Function::HpQ,
+            "1",
+            "1",
+        );
+        self.insert_a(
+            "homeopathic potency of decimal hahnemannian series",
+            "X",
+            "[hp_X]",
+            "[HP_X]",
+            false,
+        );
+        self.insert_a(
+            "homeopathic potency of centesimal hahnemannian series",
+            "C",
+            "[hp_C]",
+            "[HP_C]",
+            false,
+        );
+        self.insert_a(
+            "homeopathic potency of millesimal hahnemannian series",
+            "M",
+            "[hp_M]",
+            "[HP_M]",
+            false,
+        );
+        self.insert_a(
+            "homeopathic potency of quintamillesimal hahnemannian series",
+            "Q",
+            "[hp_Q]",
+            "[HP_Q]",
+            false,
+        );
+        self.insert_a(
+            "homeopathic potency of decimal korsakovian series",
+            "X",
+            "[kp_X]",
+            "[KP_X]",
+            false,
+        );
+        self.insert_a(
+            "homeopathic potency of centesimal korsakovian series",
+            "C",
+            "[kp_C]",
+            "[KP_C]",
+            false,
+        );
+        self.insert_a(
+            "homeopathic potency of millesimal korsakovian series",
+            "M",
+            "[kp_M]",
+            "[KP_M]",
+            false,
+        );
+        self.insert_a(
+            "homeopathic potency of quintamillesimal korsakovian series",
+            "Q",
+            "[kp_Q]",
+            "[KP_Q]",
+            false,
+        );
+    }
+
     // TODO insert new tables here
 
     // choose the appropriate key (case sensitive or case insensitive)
@@ -1512,6 +1711,28 @@ where
             ci,
             magnitude,
             Dimension::less(),
+            metric,
+            None,
+        )
+    }
+
+    /// insert arbitrary unit (see <http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units>)
+    fn insert_a(
+        &mut self,
+        name: &'static str,
+        print: &'static str,
+        cs: &'static str,
+        ci: &'static str,
+        metric: bool,
+    ) {
+        let one = self.one.clone();
+        self.insert_r(
+            name,
+            print,
+            cs,
+            ci,
+            one,
+            Dimension::arbitrary(cs),
             metric,
             None,
         )
@@ -2324,6 +2545,25 @@ mod test {
     #[test_case("[HP]", "745.69987158227 W")]
     #[test_case("tex", "1 mg/m")]
     #[test_case("[den]", "0.111111111 mg/m")]
+    #[test_case("m[H2O]", "9.80665 kPa")]
+    #[test_case("m[Hg]", "133.322 kPa")]
+    #[test_case("mm[Hg]", "133.322 Pa")]
+    #[test_case("[in_i'H2O]", "249.08891 Pa")]
+    #[test_case("[in_i'Hg]", "3386.3788 Pa")]
+    #[test_case("[PRU]", "133.322 Pa.s/mL")]
+    #[test_case("[wood'U]", "7999.32 Pa.s/L")]
+    #[test_case("[diop]", "1 /m")]
+    #[test_case("100 [p'diop]", "0.785398163397 rad")]
+    #[test_case("100 %[slope]", "45 deg")]
+    #[test_case("[mesh_i]", "39.3700787402 /m")]
+    #[test_case("[Ch]", "0.333333333333 mm")]
+    #[test_case("[drp]", "0.05 mL")]
+    #[test_case("[hnsf'U]", "1 1")]
+    #[test_case("[MET]", "0.0583333333333 mL/s/kg")]
+    #[test_case("3 [hp'_X]", "0.001 1")]
+    #[test_case("2 [hp'_C]", "0.0001 1")]
+    #[test_case("2 [hp'_M]", "0.000001 1")]
+    #[test_case("1 [hp'_Q]", "0.00002 1")]
     // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();

@@ -22,7 +22,7 @@
 //! + [x] Parser for UCUM complex units
 //! + [x] Semantics of standard units
 //! + [x] Semantics of [special units](http://unitsofmeasure.org/ucum.html#section-Special-Units-on-non-ratio-Scales)
-//! + [ ] Semantics of [arbitrary units](http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units)
+//! + [x] Semantics of [arbitrary units](http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units)
 //!
 //! ## Unit tables
 //!
@@ -43,7 +43,7 @@
 //! + [x] [Table 15: Apothecaries' weights](http://unitsofmeasure.org/ucum.html#apoth)
 //! + [x] [Table 16: Units used in typesetting](http://unitsofmeasure.org/ucum.html#typeset)
 //! + [x] [Table 17: Other Units for Heat and Temperature](http://unitsofmeasure.org/ucum.html#heat)
-//! + [ ] [Table 18: Units Used Predominantly in Clinical Medicine](http://unitsofmeasure.org/ucum.html#clinical)
+//! + [x] [Table 18: Units Used Predominantly in Clinical Medicine](http://unitsofmeasure.org/ucum.html#clinical)
 //! + [ ] [Table 19: Units used in Chemical and Biomedical Laboratories](http://unitsofmeasure.org/ucum.html#chemical)
 //! + [ ] [Table 20: Levels](http://unitsofmeasure.org/ucum.html#levels)
 //! + [ ] [Table 21: Miscellaneous Units](http://unitsofmeasure.org/ucum.html#misc)
@@ -227,6 +227,10 @@ mod test {
     #[test_case("20 Cel", "[degRe]", 16.0)]
     #[test_case("100 Cel", "[degRe]", 80.0)]
     #[test_case("1 kcal", "[Cal]", 1.0)]
+    #[test_case("0.785398163397 rad", "[p'diop]", 100.0)]
+    #[test_case("45 deg", "%[slope]", 100.0)]
+    #[test_case("0.001 1", "[hp'_X]", 3.0)]
+    #[test_case("1 kPa", "mm[Hg]", 7.50063755419)]
     fn convert(txt: &str, unit: &str, exp: f64) {
         let system = UnitSystem::<f64>::default();
         let q = system.parse(txt).unwrap();
@@ -282,6 +286,25 @@ mod test {
     }
 
     #[test]
+    fn arbitrary_units() {
+        let system = UnitSystem::<f64>::default();
+        let q1 = system.parse("6 [hp_C]").unwrap();
+        assert!(q1.dimension().is_arbitrary());
+        assert_eq!(q1.magnitude(), 6.0);
+        // arbitrary units are only commensurable with themselves
+        let q2 = system.parse("6 [kp_C]").unwrap();
+        assert!(q1.partial_cmp(&q2).is_none());
+        assert!(q1.partial_cmp(&system.parse("6 1").unwrap()).is_none());
+        assert!(q1 < system.parse("7 [hp_C]").unwrap());
+        // they can not be converted to anything else
+        assert!(system.convert(&q1, "1").is_err());
+        assert!(system.convert(&q1, "[kp_C]").is_err());
+        assert_eq!(system.convert(&q1, "[hp_C]").unwrap(), 6.0);
+        // and can not be combined with each other
+        assert!(system.parse("1 [hp_C].[kp_C]").is_err());
+    }
+
+    #[test]
     fn ten_star() {
         // check that 10 in 10* is not mistaken for a value
         let system = UnitSystem::<f64>::default();
@@ -320,6 +343,10 @@ mod test {
     #[test_case("[PNT]", "[pnt]")]
     #[test_case("[DEGR]", "[degR]")]
     #[test_case("[BTU_IT]", "[Btu_IT]")]
+    #[test_case("[P'DIOP]", "[p'diop]")]
+    #[test_case("%[SLOPE]", "%[slope]")]
+    #[test_case("MM[HG]", "mm[Hg]")]
+    #[test_case("[HP_C]", "[hp_C]")]
     fn case_insensitive(txt1: &str, txt2: &str) {
         let ci_system = UnitSystemFactory::<f64>::new()
             .case_sensitive(false)
