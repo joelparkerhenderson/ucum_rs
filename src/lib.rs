@@ -44,7 +44,7 @@
 //! + [x] [Table 16: Units used in typesetting](http://unitsofmeasure.org/ucum.html#typeset)
 //! + [x] [Table 17: Other Units for Heat and Temperature](http://unitsofmeasure.org/ucum.html#heat)
 //! + [x] [Table 18: Units Used Predominantly in Clinical Medicine](http://unitsofmeasure.org/ucum.html#clinical)
-//! + [ ] [Table 19: Units used in Chemical and Biomedical Laboratories](http://unitsofmeasure.org/ucum.html#chemical)
+//! + [x] [Table 19: Units used in Chemical and Biomedical Laboratories](http://unitsofmeasure.org/ucum.html#chemical)
 //! + [ ] [Table 20: Levels](http://unitsofmeasure.org/ucum.html#levels)
 //! + [ ] [Table 21: Miscellaneous Units](http://unitsofmeasure.org/ucum.html#misc)
 //! + [ ] [Table 22: Units used in Information Science and Technology](http://unitsofmeasure.org/ucum.html#infotech)
@@ -231,6 +231,10 @@ mod test {
     #[test_case("45 deg", "%[slope]", 100.0)]
     #[test_case("0.001 1", "[hp'_X]", 3.0)]
     #[test_case("1 kPa", "mm[Hg]", 7.50063755419)]
+    #[test_case("1e-7 mol/l", "[pH]", 7.0)]
+    #[test_case("3.16227766e-8 mol/l", "[pH]", 7.5)]
+    #[test_case("1 umol/min", "nkat", 16.6666666667)]
+    #[test_case("5 [iU]/L", "m[IU]/mL", 5.0)]
     fn convert(txt: &str, unit: &str, exp: f64) {
         let system = UnitSystem::<f64>::default();
         let q = system.parse(txt).unwrap();
@@ -318,6 +322,18 @@ mod test {
     }
 
     #[test]
+    fn laboratory_arbitrary_units() {
+        let system = UnitSystem::<f64>::default();
+        let q1 = system.parse("5 [iU]/L").unwrap();
+        let q2 = system.parse("5 m[IU]/mL").unwrap();
+        assert_eq_q!(q1, q2);
+        assert_eq!(q1.dimension().arbitrary_unit(), Some("[iU]"));
+        let cfu = system.parse("3 [CFU]/mL").unwrap();
+        assert!(q1.partial_cmp(&cfu).is_none());
+        assert!(system.parse("1 [iU]/[CFU]").is_err());
+    }
+
+    #[test]
     fn ten_star() {
         // check that 10 in 10* is not mistaken for a value
         let system = UnitSystem::<f64>::default();
@@ -360,6 +376,10 @@ mod test {
     #[test_case("%[SLOPE]", "%[slope]")]
     #[test_case("MM[HG]", "mm[Hg]")]
     #[test_case("[HP_C]", "[hp_C]")]
+    #[test_case("[PH]", "[pH]")]
+    #[test_case("[IU]", "[iU]")]
+    #[test_case("KAT", "kat")]
+    #[test_case("[ARB'U]", "[arb'U]")]
     fn case_insensitive(txt1: &str, txt2: &str) {
         let ci_system = UnitSystemFactory::<f64>::new()
             .case_sensitive(false)

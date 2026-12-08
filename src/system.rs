@@ -87,6 +87,7 @@ where
         self.fill_in_typesetting();
         self.fill_in_heat();
         self.fill_in_clinical();
+        self.fill_in_chemical();
         // TODO call new table methods here
         self.system
     }
@@ -1548,6 +1549,125 @@ where
         );
     }
 
+    /// Units used in chemical and biomedical laboratories: http://unitsofmeasure.org/ucum.html#chemical
+    fn fill_in_chemical(&mut self) {
+        self.insert_d("equivalents", "eq", "eq", "EQ", true, "1", "mol");
+        self.insert_d("osmole", "osm", "osm", "OSM", true, "1", "mol");
+        self.insert_f(
+            "pH",
+            "pH",
+            "[pH]",
+            "[PH]",
+            false,
+            Function::PH,
+            "1",
+            "mol/l",
+        );
+        self.insert_d("gram percent", "g%", "g%", "G%", true, "1", "g/dl");
+        self.insert_d("Svedberg unit", "S", "[S]", "[S]", false, "1", "10*-13.s");
+        self.insert_d("high power field", "HPF", "[HPF]", "[HPF]", false, "1", "1");
+        self.insert_d(
+            "low power field",
+            "LPF",
+            "[LPF]",
+            "[LPF]",
+            false,
+            "100",
+            "1",
+        );
+        self.insert_d("katal", "kat", "kat", "KAT", true, "1", "mol/s");
+        self.insert_d("Unit", "U", "U", "U", true, "1", "umol/min");
+        self.insert_a("international unit", "IU", "[iU]", "[IU]", true);
+        self.insert_d(
+            "international unit",
+            "i.U.",
+            "[IU]",
+            "[IU]",
+            true,
+            "1",
+            "[iU]",
+        );
+        self.insert_a("arbitrary unit", "arb. U", "[arb'U]", "[ARB'U]", false);
+        self.insert_a(
+            "United States Pharmacopeia unit",
+            "U.S.P.",
+            "[USP'U]",
+            "[USP'U]",
+            false,
+        );
+        self.insert_a("GPL unit", "[GPL'U]", "[GPL'U]", "[GPL'U]", false);
+        self.insert_a("MPL unit", "[MPL'U]", "[MPL'U]", "[MPL'U]", false);
+        self.insert_a("APL unit", "[APL'U]", "[APL'U]", "[APL'U]", false);
+        self.insert_a("Bethesda unit", "[beth'U]", "[beth'U]", "[BETH'U]", false);
+        self.insert_a(
+            "anti factor Xa unit",
+            "[anti'Xa'U]",
+            "[anti'Xa'U]",
+            "[ANTI'XA'U]",
+            false,
+        );
+        self.insert_a("Todd unit", "[todd'U]", "[todd'U]", "[TODD'U]", false);
+        self.insert_a("Dye unit", "[dye'U]", "[dye'U]", "[DYE'U]", false);
+        self.insert_a("Somogyi unit", "[smgy'U]", "[smgy'U]", "[SMGY'U]", false);
+        self.insert_a("Bodansky unit", "[bdsk'U]", "[bdsk'U]", "[BDSK'U]", false);
+        self.insert_a("King-Armstrong unit", "[ka'U]", "[ka'U]", "[KA'U]", false);
+        self.insert_a("Kunkel unit", "[knk'U]", "[knk'U]", "[KNK'U]", false);
+        self.insert_a("Mac Lagan unit", "[mclg'U]", "[mclg'U]", "[MCLG'U]", false);
+        self.insert_a("tuberculin unit", "[tb'U]", "[tb'U]", "[TB'U]", false);
+        self.insert_a(
+            "50% cell culture infectious dose",
+            "CCID50",
+            "[CCID_50]",
+            "[CCID_50]",
+            false,
+        );
+        self.insert_a(
+            "50% tissue culture infectious dose",
+            "TCID50",
+            "[TCID_50]",
+            "[TCID_50]",
+            false,
+        );
+        self.insert_a(
+            "50% embryo infectious dose",
+            "EID50",
+            "[EID_50]",
+            "[EID_50]",
+            false,
+        );
+        self.insert_a("plaque forming units", "PFU", "[PFU]", "[PFU]", false);
+        self.insert_a("focus forming units", "FFU", "[FFU]", "[FFU]", false);
+        self.insert_a("colony forming units", "CFU", "[CFU]", "[CFU]", false);
+        self.insert_a("index of reactivity", "IR", "[IR]", "[IR]", false);
+        self.insert_a(
+            "bioequivalent allergen unit",
+            "BAU",
+            "[BAU]",
+            "[BAU]",
+            false,
+        );
+        self.insert_a("allergen unit", "AU", "[AU]", "[AU]", false);
+        self.insert_a(
+            "allergen unit for Ambrosia artemisiifolia",
+            "Amb a 1 U",
+            "[Amb'a'1'U]",
+            "[AMB'A'1'U]",
+            false,
+        );
+        self.insert_a("protein nitrogen unit", "PNU", "[PNU]", "[PNU]", false);
+        self.insert_a("Limit of flocculation", "Lf", "[Lf]", "[LF]", false);
+        self.insert_a("D-antigen unit", "[D'ag'U]", "[D'ag'U]", "[D'AG'U]", false);
+        self.insert_a(
+            "fibrinogen equivalent unit",
+            "[FEU]",
+            "[FEU]",
+            "[FEU]",
+            false,
+        );
+        self.insert_a("ELISA unit", "[ELU]", "[ELU]", "[ELU]", false);
+        self.insert_a("Ehrlich unit", "[EU]", "[EU]", "[EU]", false);
+    }
+
     // TODO insert new tables here
 
     // choose the appropriate key (case sensitive or case insensitive)
@@ -2564,6 +2684,17 @@ mod test {
     #[test_case("2 [hp'_C]", "0.0001 1")]
     #[test_case("2 [hp'_M]", "0.000001 1")]
     #[test_case("1 [hp'_Q]", "0.00002 1")]
+    #[test_case("eq", "1 mol")]
+    #[test_case("osm", "1 mol")]
+    #[test_case("7 [pH]", "1e-7 mol/l")]
+    #[test_case("g%", "10 g/L")]
+    #[test_case("[S]", "1e-13 s")]
+    #[test_case("[HPF]", "1 1")]
+    #[test_case("[LPF]", "100 1")]
+    #[test_case("kat", "1 mol/s")]
+    #[test_case("U", "16.6666666667 nkat")]
+    #[test_case("[IU]", "1 [iU]")]
+    #[test_case("m[IU]/mL", "1 [iU]/L")]
     // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();
