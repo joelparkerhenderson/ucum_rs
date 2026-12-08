@@ -38,11 +38,14 @@ fn combination_error(lhs: Dimension, rhs: Dimension, rhs_ast: &AST<'_>, input: &
 
 /// Error message for special units used in algebraic terms.
 ///
-/// Special units (on non-ratio scales, such as `Cel` or `[pH]`) may carry a prefix,
-/// an annotation, and numeric scale factors (e.g. `kCel`, `Cel{room}`, `4.Cel`, `Cel/2`),
-/// but they cannot be multiplied or divided by other units, divide a term,
-/// or be raised to an explicit exponent: their conversion functions are not linear,
-/// so such products have no meaning.
+/// Special units (on non-ratio scales, such as `Cel` or `[pH]`) may carry a prefix
+/// and an annotation (e.g. `kCel`, `Cel{room}`), and may be parenthesized (`(Cel)`),
+/// but they must stand alone: they cannot be multiplied or divided by anything,
+/// not even a number (`4.Cel`, `Cel/2`), nor raised to an explicit exponent.
+///
+/// Their conversion functions are not linear, so such terms have no single meaning:
+/// `2 4.Cel` could be read as 8 °C, or as 4 times the absolute temperature of 2 °C.
+/// UCUM does not define them, so they are rejected rather than guessed.
 pub(crate) const SPECIAL_UNIT_ERROR: &str =
     "special unit cannot be combined with other units or exponents";
 
@@ -77,13 +80,13 @@ pub enum AST<'a> {
 pub(crate) enum ResolvedUnit<'s, 'a, T> {
     /// A unit on a ratio scale, as the quantity corresponding to one of that unit.
     Ratio(Quantity<T>),
-    /// A special unit, possibly prefixed and scaled by numeric factors.
+    /// A special unit, possibly prefixed, standing alone.
     Special(ScaledSpecial<'s, 'a, T>),
 }
 
-/// A special unit together with the linear scale applied to its measurement values.
+/// A special unit together with the linear scale of its prefix.
 ///
-/// For a term such as `4.kCel`, `scale` is `4 × 1000`: a value `v` in that term is
+/// For a term such as `kCel`, `scale` is `1000`: a value `v` in that term is
 /// `v × scale` in the bare special unit (`Cel`), and only then is the conversion
 /// function applied.
 pub(crate) struct ScaledSpecial<'s, 'a, T> {
@@ -91,7 +94,7 @@ pub(crate) struct ScaledSpecial<'s, 'a, T> {
     pub(crate) description: &'s UnitDescription<T>,
     /// The unit label as written in the input (prefix included), used to locate errors.
     pub(crate) label: &'a [u8],
-    /// The product of the prefix value and all numeric factors applied to the unit.
+    /// The value of the unit's prefix, or 1 if it has none.
     pub(crate) scale: T,
 }
 
@@ -143,9 +146,10 @@ impl<'a> AST<'a> {
 
     /// Evaluate this AST as a unit, and multiply it by `value`.
     ///
-    /// Special units (e.g. `Cel`) are handled correctly, including when prefixed
-    /// or scaled by numeric factors: the value is first scaled (e.g. `2` in `4.Cel`
-    /// is 8 `Cel`), and then converted with the unit's conversion function.
+    /// Special units (e.g. `Cel`) are handled correctly when they stand alone
+    /// (possibly prefixed, annotated or parenthesized): the value is first scaled
+    /// by the prefix (e.g. `2 kCel` is 2000 `Cel`), and then converted with the unit's
+    /// conversion function.
     ///
     /// # Errors
     /// Returns an error if the AST contains an unrecognized or invalid unit,
@@ -210,22 +214,6 @@ impl<'a> AST<'a> {
             ResolvedUnit::Ratio(q) => Ok(q),
             ResolvedUnit::Special(special) => {
                 Err(located_error(SPECIAL_UNIT_ERROR, special.label, input))
-            }
-        }
-    }
-
-    /// Whether this term is a pure number, and so may scale a special unit.
-    ///
-    /// Numeric terms are factors (`4`), powers of ten (`10*3`, `10^-2`),
-    /// lone annotations (`{cells}`, which mean 1), and products and quotients of those.
-    /// A term such as `m/m` is not numeric, even though its dimension cancels:
-    /// it still contains physical units, which cannot combine with a special unit.
-    fn is_numeric_scale(&self) -> bool {
-        match self {
-            Self::Factor(_) => true,
-            Self::Unit { label, .. } => matches!(*label, b"" | b"10*" | b"10^"),
-            Self::Product(lhs, rhs) | Self::Division(lhs, rhs) => {
-                lhs.is_numeric_scale() && rhs.is_numeric_scale()
             }
         }
     }
@@ -328,23 +316,9 @@ impl<'a> AST<'a> {
                             .map(Ratio)
                             .ok_or_else(|| combination_error(ld, rd, rhs, input))
                     }
-                    // A special unit times or divided by a number, e.g. `Cel.4` or `Cel/2`.
-                    (Special(mut special), Ratio(factor)) if rhs.is_numeric_scale() => {
-                        special.scale = if divide {
-                            special.scale / factor.magnitude()
-                        } else {
-                            special.scale * factor.magnitude()
-                        };
-                        Ok(Special(special))
-                    }
-                    // A number times a special unit, e.g. `4.Cel`. A number divided by a
-                    // special unit (`2/Cel`) would invert it, so it falls through to an error.
-                    (Ratio(factor), Special(mut special)) if !divide && lhs.is_numeric_scale() => {
-                        special.scale = factor.magnitude() * special.scale;
-                        Ok(Special(special))
-                    }
-                    // Anything else involving a special unit: a physical unit, another
-                    // special unit, or an inversion. Report the (first) special unit.
+                    // A special unit must stand alone, so any combination is invalid,
+                    // even with a number (`4.Cel`) or a term whose dimension cancels
+                    // (`(m/m).Cel`). Report the (first) special unit.
                     (Special(special), _) | (_, Special(special)) => {
                         Err(located_error(SPECIAL_UNIT_ERROR, special.label, input))
                     }
@@ -386,33 +360,12 @@ mod test {
         f(&ast, &system)
     }
 
-    #[test_case("4"; "factor")]
-    #[test_case("10*3"; "power of ten star")]
-    #[test_case("10^-2"; "power of ten caret")]
-    #[test_case("{cells}"; "lone annotation")]
-    #[test_case("8/2"; "quotient of factors")]
-    #[test_case("2.10*3.{a}"; "product of numeric terms")]
-    fn is_numeric_scale_true(txt: &str) {
-        with_ast(txt, |ast, _| assert!(ast.is_numeric_scale(), "{txt}"));
-    }
-
-    #[test_case("m"; "unit")]
-    #[test_case("m/m"; "cancelling units")]
-    #[test_case("%"; "dimensionless unit")]
-    #[test_case("[pi]"; "dimensionless constant")]
-    #[test_case("2.m"; "factor times unit")]
-    fn is_numeric_scale_false(txt: &str) {
-        with_ast(txt, |ast, _| assert!(!ast.is_numeric_scale(), "{txt}"));
-    }
-
     #[test_case("Cel", 1.0; "bare")]
     #[test_case("kCel", 1000.0; "prefixed")]
-    #[test_case("4.Cel", 4.0; "factor before")]
-    #[test_case("Cel.4", 4.0; "factor after")]
-    #[test_case("Cel/4", 0.25; "divided")]
-    #[test_case("10*3.mCel", 1.0; "power of ten and prefix")]
-    #[test_case("2.(Cel/4)", 0.5; "nested")]
-    #[test_case("Cel{room}.{a}", 1.0; "annotations")]
+    #[test_case("mCel", 0.001; "prefixed small")]
+    #[test_case("(Cel)", 1.0; "parenthesized")]
+    #[test_case("Cel{room}", 1.0; "annotated")]
+    #[test_case("((kCel{room}))", 1000.0; "everything")]
     fn resolve_special_scale(txt: &str, scale: f64) {
         with_ast(txt, |ast, system| {
             match ast.resolve(system, txt.as_bytes()).unwrap() {
@@ -449,6 +402,13 @@ mod test {
     #[test_case("Cel.Cel", 0; "two special units")]
     #[test_case("(m/m).Cel", 6; "cancelling units")]
     #[test_case("Cel.%", 0; "dimensionless unit")]
+    #[test_case("4.Cel", 2; "factor before")]
+    #[test_case("Cel.4", 0; "factor after")]
+    #[test_case("Cel/2", 0; "divided by factor")]
+    #[test_case("10*3.mCel", 5; "power of ten")]
+    #[test_case("2.(Cel/4)", 3; "nested factors")]
+    #[test_case("Cel.{a}", 0; "times lone annotation")]
+    #[test_case("{a}.Cel", 4; "lone annotation times")]
     fn resolve_special_rejected(txt: &str, position: usize) {
         with_ast(txt, |ast, system| {
             let error = ast.resolve(system, txt.as_bytes()).err().unwrap();
@@ -459,14 +419,14 @@ mod test {
 
     #[test]
     fn as_unit_quantity_rejects_special() {
-        // a unit Quantity can not represent the offset of a special unit, even when scaled
-        with_ast("4.Cel", |ast, system| {
+        // a unit Quantity can not represent the offset of a special unit
+        with_ast("kCel", |ast, system| {
             assert!(ast.as_unit_quantity(system).is_err())
         });
     }
 
-    #[test_case("4.Cel", 2.0, 281.15; "scaled before conversion")]
-    #[test_case("Cel/2", 4.0, 275.15; "divided before conversion")]
+    #[test_case("Cel", 2.0, 275.15; "special")]
+    #[test_case("kCel", 0.002, 275.15; "prefix scales before conversion")]
     #[test_case("km", 2.0, 2000.0; "ratio unit")]
     fn make_quantity(txt: &str, value: f64, kelvin_or_meter: f64) {
         with_ast(txt, |ast, system| {
