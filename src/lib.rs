@@ -285,6 +285,19 @@ mod test {
         Ok(())
     }
 
+    #[test_case("42", 42.0)]
+    #[test_case(" 7 ", 7.0; "with spaces")]
+    #[test_case("-1.5e3", -1500.0)]
+    #[test_case("0.001", 0.001)]
+    #[test_case("10", 10.0; "ten")]
+    fn value_without_unit(txt: &str, exp: f64) {
+        let system = UnitSystem::<f64>::default();
+        let q = system.parse(txt).unwrap();
+        assert_eq!(q.dimension(), Dimension::less());
+        assert_eq_err!(q.magnitude(), exp);
+        assert_eq_q!(q, system.parse(&format!("{} 1", txt.trim())).unwrap());
+    }
+
     #[test]
     fn arbitrary_units() {
         let system = UnitSystem::<f64>::default();
