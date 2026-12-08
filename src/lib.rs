@@ -45,7 +45,7 @@
 //! + [x] [Table 17: Other Units for Heat and Temperature](http://unitsofmeasure.org/ucum.html#heat)
 //! + [x] [Table 18: Units Used Predominantly in Clinical Medicine](http://unitsofmeasure.org/ucum.html#clinical)
 //! + [x] [Table 19: Units used in Chemical and Biomedical Laboratories](http://unitsofmeasure.org/ucum.html#chemical)
-//! + [ ] [Table 20: Levels](http://unitsofmeasure.org/ucum.html#levels)
+//! + [x] [Table 20: Levels](http://unitsofmeasure.org/ucum.html#levels)
 //! + [ ] [Table 21: Miscellaneous Units](http://unitsofmeasure.org/ucum.html#misc)
 //! + [ ] [Table 22: Units used in Information Science and Technology](http://unitsofmeasure.org/ucum.html#infotech)
 //! + [ ] [Table 23: The special prefix symbols for powers of 2](http://unitsofmeasure.org/ucum.html#infopfx)
@@ -235,6 +235,10 @@ mod test {
     #[test_case("3.16227766e-8 mol/l", "[pH]", 7.5)]
     #[test_case("1 umol/min", "nkat", 16.6666666667)]
     #[test_case("5 [iU]/L", "m[IU]/mL", 5.0)]
+    #[test_case("0.02 Pa", "dB[SPL]", 60.0)]
+    #[test_case("100 1", "dB", 20.0)]
+    #[test_case("10 W", "dB[W]", 10.0)]
+    #[test_case("7.389056099 1", "Np", 2.0)]
     fn convert(txt: &str, unit: &str, exp: f64) {
         let system = UnitSystem::<f64>::default();
         let q = system.parse(txt).unwrap();
@@ -380,6 +384,8 @@ mod test {
     #[test_case("[IU]", "[iU]")]
     #[test_case("KAT", "kat")]
     #[test_case("[ARB'U]", "[arb'U]")]
+    #[test_case("NEP", "Np")]
+    #[test_case("DB[SPL]", "dB[SPL]")]
     fn case_insensitive(txt1: &str, txt2: &str) {
         let ci_system = UnitSystemFactory::<f64>::new()
             .case_sensitive(false)

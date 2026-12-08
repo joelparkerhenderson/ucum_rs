@@ -88,6 +88,7 @@ where
         self.fill_in_heat();
         self.fill_in_clinical();
         self.fill_in_chemical();
+        self.fill_in_levels();
         // TODO call new table methods here
         self.system
     }
@@ -1668,6 +1669,82 @@ where
         self.insert_a("Ehrlich unit", "[EU]", "[EU]", "[EU]", false);
     }
 
+    /// Levels: http://unitsofmeasure.org/ucum.html#levels
+    fn fill_in_levels(&mut self) {
+        self.insert_f("neper", "Np", "Np", "NEP", true, Function::Ln, "1", "1");
+        self.insert_f("bel", "B", "B", "B", true, Function::Lg, "1", "1");
+        self.insert_f(
+            "bel sound pressure",
+            "B(SPL)",
+            "B[SPL]",
+            "B[SPL]",
+            true,
+            Function::TwoLg,
+            "2",
+            "10*-5.Pa",
+        );
+        self.insert_f(
+            "bel volt",
+            "B(V)",
+            "B[V]",
+            "B[V]",
+            true,
+            Function::TwoLg,
+            "1",
+            "V",
+        );
+        self.insert_f(
+            "bel millivolt",
+            "B(mV)",
+            "B[mV]",
+            "B[MV]",
+            true,
+            Function::TwoLg,
+            "1",
+            "mV",
+        );
+        self.insert_f(
+            "bel microvolt",
+            "B(μV)",
+            "B[uV]",
+            "B[UV]",
+            true,
+            Function::TwoLg,
+            "1",
+            "uV",
+        );
+        self.insert_f(
+            "bel 10 nanovolt",
+            "B(10 nV)",
+            "B[10.nV]",
+            "B[10.NV]",
+            true,
+            Function::TwoLg,
+            "10",
+            "nV",
+        );
+        self.insert_f(
+            "bel watt",
+            "B(W)",
+            "B[W]",
+            "B[W]",
+            true,
+            Function::Lg,
+            "1",
+            "W",
+        );
+        self.insert_f(
+            "bel kilowatt",
+            "B(kW)",
+            "B[kW]",
+            "B[KW]",
+            true,
+            Function::Lg,
+            "1",
+            "kW",
+        );
+    }
+
     // TODO insert new tables here
 
     // choose the appropriate key (case sensitive or case insensitive)
@@ -2695,6 +2772,17 @@ mod test {
     #[test_case("U", "16.6666666667 nkat")]
     #[test_case("[IU]", "1 [iU]")]
     #[test_case("m[IU]/mL", "1 [iU]/L")]
+    #[test_case("1 Np", "2.718281828459 1")]
+    #[test_case("2 B", "100 1")]
+    #[test_case("20 dB", "100 1")]
+    #[test_case("2 B[SPL]", "0.0002 Pa")]
+    #[test_case("60 dB[SPL]", "0.02 Pa")]
+    #[test_case("6 B[V]", "1000 V")]
+    #[test_case("6 B[mV]", "1 V")]
+    #[test_case("6 B[uV]", "1 mV")]
+    #[test_case("6 B[10.nV]", "10 uV")]
+    #[test_case("3 B[W]", "1000 W")]
+    #[test_case("3 B[kW]", "1 MW")]
     // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();
