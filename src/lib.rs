@@ -206,6 +206,28 @@ mod test {
     }
 
     #[test]
+    fn error_located_in_input() {
+        let system = UnitSystem::<f64>::default();
+        let err = system.parse("1 m/xyz").unwrap_err();
+        assert_eq!(err.text(), b"1 m/xyz");
+        assert_eq!(err.position(), 4);
+    }
+
+    #[test]
+    fn error_outlives_input() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let system = UnitSystem::<f64>::default();
+        let err = {
+            let txt = String::from("1 xyz");
+            system.parse(&txt).unwrap_err()
+        };
+        assert_eq!(err.position(), 2);
+        // and `?` into a thread-safe boxed error works
+        let ok = system.parse(&String::from("1 m"))?;
+        assert_eq!(ok.magnitude(), 1.0);
+        Ok(())
+    }
+
+    #[test]
     fn ten_star() {
         // check that 10 in 10* is not mistaken for a value
         let system = UnitSystem::<f64>::default();

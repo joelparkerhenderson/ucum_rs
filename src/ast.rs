@@ -42,7 +42,11 @@ impl<'a> AST<'a> {
         Box::new(AST::Division(lhs, rhs))
     }
 
-    pub fn make_quantity<T>(&self, value: T, system: &UnitSystem<T>) -> UcumResult<'a, Quantity<T>>
+    /// Evaluate this AST as a unit, and multiply it by `value`.
+    ///
+    /// Special units (e.g. `Cel`) are handled correctly
+    /// when they constitute the whole AST.
+    pub fn make_quantity<T>(&self, value: T, system: &UnitSystem<T>) -> UcumResult<Quantity<T>>
     where
         T: Clone
             + Div<T, Output = T>
@@ -51,19 +55,55 @@ impl<'a> AST<'a> {
             + FromStr
             + Mul<T, Output = T>
             + MulAssign,
-        <T as FromStr>::Err: std::error::Error + 'static,
+        <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
+    {
+        self.make_quantity_in(value, system, &[])
+    }
+
+    /// Evaluate this AST as a unit (i.e. with a value of 1).
+    pub fn as_unit_quantity<T>(&self, system: &UnitSystem<T>) -> UcumResult<Quantity<T>>
+    where
+        T: Clone
+            + Div<T, Output = T>
+            + From<i32>
+            + From<T>
+            + FromStr
+            + Mul<T, Output = T>
+            + MulAssign,
+        <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
+    {
+        self.as_unit_quantity_in(system, &[])
+    }
+
+    /// Same as [`make_quantity`](#method.make_quantity),
+    /// but errors are located in `input` (the text this AST was parsed from), if possible.
+    pub(crate) fn make_quantity_in<T>(
+        &self,
+        value: T,
+        system: &UnitSystem<T>,
+        input: &[u8],
+    ) -> UcumResult<Quantity<T>>
+    where
+        T: Clone
+            + Div<T, Output = T>
+            + From<i32>
+            + From<T>
+            + FromStr
+            + Mul<T, Output = T>
+            + MulAssign,
+        <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
     {
         if let AST::Unit {
             label, exponent, ..
         } = self
         {
             if !label.is_empty() && *exponent == 1 {
-                let label_str: &str =
-                    from_utf8(label).map_err(|_| UcumError::new("invalid unit label", label, 0))?;
+                let label_str: &str = from_utf8(label)
+                    .map_err(|_| located_error("invalid unit label", label, input))?;
                 // handle special unit correctly
                 let (pd, ud) = system
                     .get_descriptions(label_str)
-                    .ok_or_else(|| UcumError::new("unrecognized unit label", label, 0))?;
+                    .ok_or_else(|| located_error("unrecognized unit label", label, input))?;
                 let value: T = if let Some(pd) = pd {
                     pd.value() * value
                 } else {
@@ -72,12 +112,18 @@ impl<'a> AST<'a> {
                 return Ok(ud.make_quantity(value));
             }
         }
-        let mut q = self.as_unit_quantity(system)?;
+        let mut q = self.as_unit_quantity_in(system, input)?;
         q *= value;
         Ok(q)
     }
 
-    pub fn as_unit_quantity<T>(&self, system: &UnitSystem<T>) -> UcumResult<'a, Quantity<T>>
+    /// Same as [`as_unit_quantity`](#method.as_unit_quantity),
+    /// but errors are located in `input` (the text this AST was parsed from), if possible.
+    pub(crate) fn as_unit_quantity_in<T>(
+        &self,
+        system: &UnitSystem<T>,
+        input: &[u8],
+    ) -> UcumResult<Quantity<T>>
     where
         T: Clone
             + Div<T, Output = T>
@@ -86,52 +132,68 @@ impl<'a> AST<'a> {
             + FromStr
             + Mul<T, Output = T>
             + MulAssign,
-        <T as FromStr>::Err: std::error::Error + 'static,
+        <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
     {
         match self {
             AST::Factor(txt) => txt
                 .parse()
                 .map(|value| Quantity::new(value, DIMLESS))
-                .map_err(|e| UcumError::from("Can not parse factor").with_cause(Box::new(e))),
+                .map_err(|e| {
+                    located_error("Can not parse factor", txt.as_bytes(), input)
+                        .with_cause(Box::new(e))
+                }),
             AST::Unit {
                 label, exponent, ..
             } => {
                 if label.is_empty() {
                     return Ok(Quantity::new(1.into(), DIMLESS));
                 }
-                let label_str: &str =
-                    from_utf8(label).map_err(|_| UcumError::new("invalid unit label", label, 0))?;
+                let label_str: &str = from_utf8(label)
+                    .map_err(|_| located_error("invalid unit label", label, input))?;
                 let (pd, ud) = system
                     .get_descriptions(label_str)
-                    .ok_or_else(|| UcumError::new("unrecognized unit label", label, 0))?;
+                    .ok_or_else(|| located_error("unrecognized unit label", label, input))?;
                 let mut q = ud.quantity();
                 if let Some(pd) = pd {
                     q *= pd.value();
                 }
                 if *exponent != 1 {
                     if q.dimension().checked_raise(*exponent).is_none() {
-                        return Err(UcumError::new(DIMENSION_OVERFLOW, label, 0));
+                        return Err(located_error(DIMENSION_OVERFLOW, label, input));
                     }
                     q.raise(*exponent)
                 }
                 Ok(q)
             }
             AST::Product(lhs, rhs) => {
-                let lhs = lhs.as_unit_quantity(system)?;
-                let rhs = rhs.as_unit_quantity(system)?;
+                let lhs = lhs.as_unit_quantity_in(system, input)?;
+                let rhs = rhs.as_unit_quantity_in(system, input)?;
                 if lhs.dimension().checked_mul(rhs.dimension()).is_none() {
                     return Err(DIMENSION_OVERFLOW.into());
                 }
                 Ok(lhs * rhs)
             }
             AST::Division(lhs, rhs) => {
-                let lhs = lhs.as_unit_quantity(system)?;
-                let rhs = rhs.as_unit_quantity(system)?;
+                let lhs = lhs.as_unit_quantity_in(system, input)?;
+                let rhs = rhs.as_unit_quantity_in(system, input)?;
                 if lhs.dimension().checked_div(rhs.dimension()).is_none() {
                     return Err(DIMENSION_OVERFLOW.into());
                 }
                 Ok(lhs / rhs)
             }
         }
+    }
+}
+
+/// Build an error about `fragment`, located in `input` if `fragment` is a sub-slice of it,
+/// or in `fragment` itself otherwise.
+fn located_error(message: &'static str, fragment: &[u8], input: &[u8]) -> UcumError {
+    let input_start = input.as_ptr() as usize;
+    let fragment_start = fragment.as_ptr() as usize;
+    if fragment_start >= input_start && fragment_start + fragment.len() <= input_start + input.len()
+    {
+        UcumError::new(message, input, fragment_start - input_start)
+    } else {
+        UcumError::new(message, fragment, 0)
     }
 }

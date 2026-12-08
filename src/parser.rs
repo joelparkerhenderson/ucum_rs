@@ -115,7 +115,7 @@ impl<'s, 't, T> Parser<'s, 't, T> {
     ///
     /// # Panics
     /// Panics if this parser has already been used.
-    pub fn parse_value(&mut self) -> UcumResult<'t, Quantity<T>>
+    pub fn parse_value(&mut self) -> UcumResult<Quantity<T>>
     where
         T: Clone
             + Div<T, Output = T>
@@ -124,7 +124,7 @@ impl<'s, 't, T> Parser<'s, 't, T> {
             + FromStr
             + Mul<T, Output = T>
             + MulAssign,
-        <T as FromStr>::Err: std::error::Error + 'static,
+        <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
     {
         assert!(self.pos == 0, "parser already consumed");
         self.maybe_consume_whitespace();
@@ -144,9 +144,9 @@ impl<'s, 't, T> Parser<'s, 't, T> {
 
         let ast = self.ast(true)?;
         if let Some(value) = value {
-            ast.make_quantity(value, self.system)
+            ast.make_quantity_in(value, self.system, self.txt)
         } else {
-            ast.as_unit_quantity(self.system)
+            ast.as_unit_quantity_in(self.system, self.txt)
         }
     }
 
@@ -154,7 +154,7 @@ impl<'s, 't, T> Parser<'s, 't, T> {
     ///
     /// # Panics
     /// Panics if this parser has already been used.
-    pub fn parse_unit(&mut self) -> UcumResult<'t, Quantity<T>>
+    pub fn parse_unit(&mut self) -> UcumResult<Quantity<T>>
     where
         T: Clone
             + Div<T, Output = T>
@@ -163,17 +163,17 @@ impl<'s, 't, T> Parser<'s, 't, T> {
             + FromStr
             + Mul<T, Output = T>
             + MulAssign,
-        <T as FromStr>::Err: std::error::Error + 'static,
+        <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
     {
         assert!(self.pos == 0, "parser already consumed");
-        self.ast(true)?.as_unit_quantity(self.system)
+        self.ast(true)?.as_unit_quantity_in(self.system, self.txt)
     }
 
     /// see [module documentation](./index.html)
     ///
     /// # Panics
     /// Panics if this parser has already been used.
-    pub fn parse_to_ast(&mut self) -> UcumResult<'t, Box<AST<'t>>> {
+    pub fn parse_to_ast(&mut self) -> UcumResult<Box<AST<'t>>> {
         assert!(self.pos == 0, "parser already consumed");
         self.ast(true)
     }
@@ -196,11 +196,11 @@ impl<'s, 't, T> Parser<'s, 't, T> {
         }
     }
 
-    fn err<U>(&self, message: &'static str) -> UcumResult<'t, U> {
+    fn err<U>(&self, message: &'static str) -> UcumResult<U> {
         Err(UcumError::new(message, self.txt, self.pos))
     }
 
-    fn ast(&mut self, root: bool) -> UcumResult<'t, Box<AST<'t>>> {
+    fn ast(&mut self, root: bool) -> UcumResult<Box<AST<'t>>> {
         let txt_len = self.txt.len();
         self.maybe_consume_whitespace();
         if self.pos >= txt_len {
@@ -245,7 +245,7 @@ impl<'s, 't, T> Parser<'s, 't, T> {
         Ok(ast)
     }
 
-    fn ast_component(&mut self) -> UcumResult<'t, Box<AST<'t>>> {
+    fn ast_component(&mut self) -> UcumResult<Box<AST<'t>>> {
         self.maybe_consume_whitespace();
         if self.pos >= self.txt.len() {
             self.err("unexpected end of string while looking for component")
@@ -399,7 +399,7 @@ impl<'s, 't, T> Parser<'s, 't, T> {
 
     // as a heuristics, we consider that digits are never part of unit names,
     // except in square brackets and in the special case of 10* and 10^.
-    fn consume_unit(&mut self) -> UcumResult<'t, &'t [u8]> {
+    fn consume_unit(&mut self) -> UcumResult<&'t [u8]> {
         let txt_len = self.txt.len();
         let start = self.pos;
         // special cases
@@ -437,7 +437,7 @@ impl<'s, 't, T> Parser<'s, 't, T> {
         Ok(&self.txt[start..self.pos])
     }
 
-    fn consume_square_brackets(&mut self) -> UcumResult<'t, ()> {
+    fn consume_square_brackets(&mut self) -> UcumResult<()> {
         let txt_len = self.txt.len();
         debug_assert!(self.pos < txt_len && self.txt[self.pos] == b'[');
         self.pos += 1;
@@ -466,7 +466,7 @@ impl<'s, 't, T> Parser<'s, 't, T> {
         &self.txt[start..self.pos]
     }
 
-    fn consume_exponent(&mut self) -> UcumResult<'t, i8> {
+    fn consume_exponent(&mut self) -> UcumResult<i8> {
         let txt_len = self.txt.len();
         if self.pos >= txt_len || !matches!(self.txt[self.pos], b'-' | b'+' | b'0'..=b'9') {
             return Ok(1);
@@ -485,7 +485,7 @@ impl<'s, 't, T> Parser<'s, 't, T> {
         })
     }
 
-    fn consume_annotation(&mut self) -> UcumResult<'t, Option<&'t [u8]>> {
+    fn consume_annotation(&mut self) -> UcumResult<Option<&'t [u8]>> {
         let txt_len = self.txt.len();
         if self.pos == txt_len || self.txt[self.pos] != b'{' {
             return Ok(None);
