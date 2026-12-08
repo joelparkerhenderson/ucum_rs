@@ -637,13 +637,13 @@ fn metric_flag_respected() {
             cs
         );
         assert_eq!(
-            cs_system.parse(&format!("1 k{}", cs)).is_ok(),
+            cs_system.validate_unit(&format!("k{}", cs)).is_ok(),
             is_metric,
             "prefixability mismatch (c/s) for {}",
             cs
         );
         assert_eq!(
-            ci_system.parse(&format!("1 K{}", ci)).is_ok(),
+            ci_system.validate_unit(&format!("K{}", ci)).is_ok(),
             is_metric,
             "prefixability mismatch (c/i) for {}",
             ci

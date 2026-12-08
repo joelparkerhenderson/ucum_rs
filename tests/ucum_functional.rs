@@ -139,9 +139,9 @@ fn functional_invalid_unit_expressions() {
         "()",
         "m()",
         "(m)2",
-        "(m){a}",
+        "(m){a}{b}",
+        "2{a}{b}",
         "{a}2",
-        "2{a}",
         "2m",
         "10*m",
         "10*[pi]",
@@ -169,7 +169,9 @@ fn functional_invalid_unit_expressions() {
         "(Cel1)",
         "Cel/s",
         "1/Cel",
-        "4.Cel",
+        "4/Cel",
+        "(m/m).Cel",
+        "Cel.B",
         "k[in_i]",
         "k[arb'U]",
         "k%",
@@ -331,5 +333,162 @@ fn adversarial_fuzz_no_panics() {
             let _ = sys.convert(&ref_q, s);
             let _ = sys.get_descriptions(s);
         }
+    }
+}
+
+#[test]
+fn published_validation_cases() {
+    let system = UnitSystem::<f64>::default();
+    for line in include_str!("fixtures/ucum-validation.tsv").lines() {
+        if line.starts_with('#') {
+            continue;
+        }
+        let (id, case) = line.split_once('\t').unwrap();
+        let (expected, unit) = case.split_once('\t').unwrap();
+        let result = system.validate_unit(unit);
+        assert_eq!(
+            result.is_ok(),
+            expected.parse::<bool>().unwrap(),
+            "{id} {unit:?}: {result:?}"
+        );
+    }
+}
+
+#[test]
+fn arbitrary_ratios_preserve_identity() {
+    let system = UnitSystem::<f64>::default();
+    let ratio = system.parse("1 [iU]/[iU]").unwrap();
+    assert!(system.convert(&ratio, "%").is_err());
+    assert!(system.convert(&ratio, "[CFU]/[CFU]").is_err());
+    assert!(ratio.checked_add(system.parse("1").unwrap()).is_none());
+    assert_eq!(system.convert(&ratio, "[IU]/[iU]").unwrap(), 1.0);
+    assert_eq!(system.parse(&format!("{ratio:#}")).unwrap(), ratio);
+}
+
+#[test]
+fn special_conversion_domains() {
+    let system = UnitSystem::<f64>::default();
+    for (quantity, target) in [
+        ("-1", "B"),
+        ("0", "dB"),
+        ("-1 V", "B[V]"),
+        ("0 mol/L", "[pH]"),
+        ("-1 m2/s3", "[m/s2/Hz^(1/2)]"),
+        ("90 deg", "%[slope]"),
+        ("-90 deg", "[p'diop]"),
+    ] {
+        let error = system
+            .convert(&system.parse(quantity).unwrap(), target)
+            .unwrap_err();
+        assert_eq!(error.text(), target.as_bytes());
+    }
+    let sqrt_unit = "[m/s2/Hz^(1/2)]";
+    assert!(system.make_quantity(-2.0, sqrt_unit).is_err());
+    assert!(system.parse("-2 [m/s2/Hz^(1/2)]").is_err());
+    assert!(system[sqrt_unit].try_make_quantity(-2.0).is_err());
+    assert!(system["B"].try_from_standard(0.0).is_err());
+    for value in [0.0, 2.0] {
+        let q = system.make_quantity(value, sqrt_unit).unwrap();
+        assert_eq!(system.convert(&q, sqrt_unit).unwrap(), value);
+    }
+    let q = system.make_quantity(-2.0, "B").unwrap();
+    assert_rel_close(
+        system.convert(&q, "1").unwrap(),
+        0.01,
+        1e-15,
+        "negative bels",
+    );
+}
+
+#[test]
+fn negative_powers_retain_subnormal_magnitudes() {
+    let single = UnitSystem::<f32>::default();
+    let q = single.make_quantity(1.0, "km-13").unwrap();
+    assert_eq!(single.convert(&q, "m-13").unwrap(), 1e-39_f32);
+    assert_eq!(single.convert(&q, "km-13").unwrap(), 1.0);
+
+    let double = UnitSystem::<f64>::default();
+    let q = double.make_quantity(1.0, "Ym-13").unwrap();
+    assert_rel_close(double.convert(&q, "m-13").unwrap(), 1e-312, 1e-11, "Ym-13");
+    assert_eq!(double.convert(&q, "Ym-13").unwrap(), 1.0);
+}
+
+#[test]
+fn standalone_and_compound_ratio_scales_agree() {
+    let system = UnitSystem::<f64>::default();
+    for unit in ["kL", "kL.1", "(kL)"] {
+        let q = system.make_quantity(1e307, unit).unwrap();
+        assert_eq!(system.convert(&q, "m3").unwrap(), 1e307);
+        assert_eq!(system.convert(&q, unit).unwrap(), 1e307);
+    }
+}
+
+#[test]
+fn numeric_factors_scale_special_measurement_values() {
+    let system = UnitSystem::<f64>::default();
+    let expected = system.parse("281.15 K").unwrap();
+    for unit in ["4.Cel", "Cel.4", "(8/2).Cel", "Cel/(1/4)", "4000.mCel"] {
+        assert_eq!(system.validate_unit(unit).unwrap(), Dimension::kelvin());
+        assert_eq!(system.make_quantity(2.0, unit).unwrap(), expected);
+        assert_eq!(system.convert(&expected, unit).unwrap(), 2.0);
+        assert!(system.parser(unit.as_bytes()).parse_unit().is_err());
+    }
+    let ci = UnitSystemFactory::<f64>::new()
+        .case_sensitive(false)
+        .build();
+    assert_eq!(ci.parse("2 4.cel").unwrap(), expected);
+    assert_eq!(ci.convert(&expected, "4.CEL").unwrap(), 2.0);
+}
+
+#[test]
+fn annotated_factors_and_groups_keep_their_values() {
+    let system = UnitSystem::<f64>::default();
+    for (unit, plain) in [("/100{WBC}", "/100"), ("g/(8.h){shift}", "g/(8.h)")] {
+        let expected = system.make_quantity(2.0, plain).unwrap();
+        assert_eq!(system.make_quantity(2.0, unit).unwrap(), expected);
+        assert_eq!(system.convert(&expected, unit).unwrap(), 2.0);
+    }
+}
+
+#[test]
+fn leading_solidus_errors_reference_the_input() {
+    let system = UnitSystem::<f64>::default();
+    let q = system.parse("1 m").unwrap();
+    for target in ["/s", "  /s", "/s.g"] {
+        let error = system.convert(&q, target).unwrap_err();
+        assert_eq!(error.text(), target.as_bytes());
+        assert_eq!(error.position(), target.find('/').unwrap());
+    }
+}
+
+#[test]
+fn special_domain_errors_in_single_precision() {
+    // 10^39 overflows f32, so the scaled value is not finite and must be rejected
+    let system = UnitSystem::<f32>::default();
+    let error = system.make_quantity(1.0, "10*39.Cel").unwrap_err();
+    assert_eq!(error.position(), 6, "the error points at the special unit");
+    assert!(system.make_quantity(1.0, "10*3.Cel").is_ok());
+}
+
+#[test]
+fn scaled_special_units_round_trip() {
+    let system = UnitSystem::<f64>::default();
+    for unit in ["kCel", "4.[degF]", "[degF]/9", "10*-1.[pH]", "2.B[W]"] {
+        for value in [-3.5, 0.0, 1.0, 42.0] {
+            let q = system.make_quantity(value, unit).unwrap();
+            assert_rel_close(system.convert(&q, unit).unwrap(), value, 1e-12, unit);
+        }
+    }
+}
+
+#[test]
+fn scaled_special_units_are_invalid_in_parse_unit() {
+    // a unit-only parse yields a ratio Quantity, which can not hold a special scale
+    let system = UnitSystem::<f64>::default();
+    for unit in ["Cel", "4.Cel", "Cel/2", "kCel"] {
+        assert!(
+            system.parser(unit.as_bytes()).parse_unit().is_err(),
+            "{unit}"
+        );
     }
 }

@@ -24,6 +24,9 @@
 //!   otherwise (false), whitespaces will not be accepted as part of the UCUM string
 //!   (causing the parser to stop or issue an error, depending on the `exhaustive` setting).
 //!
+//! A single trailing annotation is also accepted after a factor or parenthesized term,
+//! as in the UCUM common units. These annotations are discarded.
+//!
 //! # Limits
 //!
 //! To protect against stack exhaustion on untrusted input,
@@ -277,7 +280,10 @@ impl<'s, 't, T> Parser<'s, 't, T> {
             self.depth += 1;
             let ast = self.ast(false);
             self.depth -= 1;
-            ast
+            let ast = ast?;
+            self.maybe_consume_whitespace();
+            self.consume_annotation()?;
+            Ok(ast)
         } else {
             self.components += 1;
             if self.components > MAX_COMPONENTS {
@@ -303,6 +309,8 @@ impl<'s, 't, T> Parser<'s, 't, T> {
                         factor_start,
                     ))
                 } else {
+                    self.maybe_consume_whitespace();
+                    self.consume_annotation()?;
                     Ok(AST::factor(factor))
                 }
             } else {
@@ -770,7 +778,11 @@ mod test {
     #[test_case("m a", AST::unit(b"m", 1, None); "spurious letters after space")]
     #[test_case("m)", AST::unit(b"m", 1, None); "spurious closing paren")]
     #[test_case("m 2 {a} x", AST::unit(b"m", 2, Some(b"a")); "spurious after complex unit")]
-    #[test_case("2 {a} x", AST::factor(b"2"); "spurious annotation after factor")]
+    #[test_case("2 {a} x", AST::factor(b"2"); "annotation after factor")]
+    #[test_case("2{a}", AST::factor(b"2"); "annotation glued to factor")]
+    #[test_case("/100{WBC}", AST::division(AST::factor(b"1"), AST::factor(b"100")); "annotated factor denominator")]
+    #[test_case("(m){a}", AST::unit(b"m", 1, None); "annotation after group")]
+    #[test_case("(m) {a}", AST::unit(b"m", 1, None); "annotation after group and space")]
     fn ast<'a>(txt: &'a str, ast: Box<AST<'a>>) {
         let txt = txt.as_bytes();
         let units = UnitSystem::<f64>::default();
@@ -785,6 +797,9 @@ mod test {
     #[test_case("[]"; "empty square brackets")]
     #[test_case("m[]"; "unit with empty square brackets")]
     #[test_case("m[[]]"; "wrong square brackets")]
+    #[test_case("2{a"; "unclosed annotation after factor")]
+    #[test_case("(m){a"; "unclosed annotation after group")]
+    #[test_case("2{a{b}}"; "nested annotation after factor")]
     fn ast_err(txt: &str) {
         let txt = txt.as_bytes();
         let units = UnitSystem::<f64>::default();
@@ -827,5 +842,32 @@ mod test {
                 rejected
             );
         }
+    }
+
+    #[test]
+    fn at_most_one_annotation_after_factor_or_group() {
+        // the trailing annotation is optional and single: a second one is spurious
+        let units = UnitSystem::<f64>::default();
+        for txt in ["2{a}{b}", "(m){a}{b}"] {
+            assert!(
+                units.parser(txt.as_bytes()).parse_to_ast().is_err(),
+                "{txt}"
+            );
+        }
+    }
+
+    #[test]
+    fn annotation_after_factor_without_whitespace_option() {
+        // with ignore_ws(false), only a glued annotation is part of the factor
+        let units = UnitSystem::<f64>::default();
+        let parse = |txt: &'static str| {
+            units
+                .parser(txt.as_bytes())
+                .ignore_ws(false)
+                .parse_to_ast()
+                .map(|ast| *ast)
+        };
+        assert_eq!(parse("2{a}").unwrap(), AST::Factor("2"));
+        assert!(parse("2 {a}").is_err());
     }
 }

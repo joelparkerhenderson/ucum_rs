@@ -20,6 +20,46 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
+//! # Special units
+//!
+//! [Special units](http://unitsofmeasure.org/ucum.html#section-Special-Units-on-non-ratio-Scales)
+//! such as `Cel`, `[degF]`, `B` or `[pH]` are not on a ratio scale:
+//! converting them needs a function, not just a factor.
+//! They may carry a prefix, an annotation, and numeric scale factors,
+//! which apply to the value *before* the conversion function:
+//! `2 4.Cel` is 8 °C.
+//! They can not be combined with other units, inverted, or raised to an exponent.
+//! Values outside the domain of a conversion function are rejected.
+//! ```
+//! use ucum::prelude::*;
+//!
+//! let system = UnitSystem::<f64>::default();
+//! let eight_cel = system.parse("8 Cel")?;
+//! assert_eq!(system.make_quantity(2.0, "4.Cel")?, eight_cel);
+//! assert_eq!(system.convert(&eight_cel, "Cel/2")?, 16.0);
+//! assert!(system.validate_unit("Cel/s").is_err()); // combined with a unit
+//! assert!(system.validate_unit("2/Cel").is_err()); // inverted
+//! assert!(system.convert(&system.parse("0 mol/L")?, "[pH]").is_err()); // log(0)
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
+//! # Arbitrary units
+//!
+//! [Arbitrary units](http://unitsofmeasure.org/ucum.html#section-Arbitrary-Units)
+//! such as `[iU]` are not commensurable with any other unit.
+//! A ratio such as `[iU]/[iU]` keeps the identity of its arbitrary unit,
+//! so it can not be converted to a dimensionless unit, nor to another arbitrary ratio.
+//! ```
+//! use ucum::prelude::*;
+//!
+//! let system = UnitSystem::<f64>::default();
+//! let ratio = system.parse("1 [iU]/[iU]")?;
+//! assert!(system.convert(&ratio, "%").is_err());
+//! assert!(system.convert(&ratio, "[CFU]/[CFU]").is_err());
+//! assert_eq!(format!("{ratio:#}"), "1 [iU]/[iU]");
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
 //! # Implementation status
 //!
 //! ## Syntax and semantics
@@ -207,7 +247,7 @@ mod test {
     #[test_case("2 Cel2"; "squared")]
     #[test_case("1 Cel-1"; "inverted")]
     #[test_case("1 /Cel"; "per")]
-    #[test_case("1 Cel.1"; "times factor")]
+    #[test_case("1 Cel.m"; "times length")]
     #[test_case("1 g/(Cel)"; "denominator")]
     #[test_case("1 Cel/Cel"; "self ratio")]
     #[test_case("Cel.m"; "no value product")]
