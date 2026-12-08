@@ -205,7 +205,7 @@ mod test {
     }
 
     #[test]
-    fn ten_carret() {
+    fn ten_caret() {
         // check that 10 in 10^ is not mistaken for a value
         let system = UnitSystem::<f64>::default();
         let q1 = system.parse("10^").unwrap();

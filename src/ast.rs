@@ -59,7 +59,7 @@ impl<'a> AST<'a> {
                 // handle special unit correctly
                 let (pd, ud) = system
                     .get_descriptions(label_str)
-                    .ok_or_else(|| UcumError::new("unrecogized unit label", label, 0))?;
+                    .ok_or_else(|| UcumError::new("unrecognized unit label", label, 0))?;
                 let value: T = if let Some(pd) = pd {
                     pd.value() * value
                 } else {
@@ -98,7 +98,7 @@ impl<'a> AST<'a> {
                 let label_str: &str = unsafe { from_utf8_unchecked(label) };
                 let (pd, ud) = system
                     .get_descriptions(label_str)
-                    .ok_or_else(|| UcumError::new("unrecogized unit label", label, 0))?;
+                    .ok_or_else(|| UcumError::new("unrecognized unit label", label, 0))?;
                 let mut q = ud.quantity();
                 if let Some(pd) = pd {
                     q *= pd.value();

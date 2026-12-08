@@ -27,7 +27,7 @@
 //! # Parsing methods
 //!
 //! Only one of these parsing methods can be called.
-//! After that, the parser is considered "consummed".
+//! After that, the parser is considered "consumed".
 //!
 //! * [`parse_value()`](./struct.Parser.html#method.parse_value):
 //!   parse the underlying text,
@@ -264,7 +264,7 @@ impl<'s, 't, T> Parser<'s, 't, T> {
         if self.pos == txt_len {
             return &self.txt[txt_len..];
         }
-        // if unit starts with "10*" or "10^", avoid considerring 10 as the value
+        // if unit starts with "10*" or "10^", avoid considering 10 as the value
         if self.txt[self.pos..].starts_with(b"10*") || self.txt[self.pos..].starts_with(b"10^") {
             return &self.txt[txt_len..];
         }
@@ -357,7 +357,7 @@ impl<'s, 't, T> Parser<'s, 't, T> {
     }
 
     // as a heuristics, we consider that digits are never part of unit names,
-    // expect in square brackets and in the special case of 10* and 10^.
+    // except in square brackets and in the special case of 10* and 10^.
     fn consume_unit(&mut self) -> UcumResult<'t, &'t [u8]> {
         let txt_len = self.txt.len();
         let start = self.pos;
@@ -515,7 +515,7 @@ mod test {
     #[test_case("1.2.3", "1.2" ; "1p2p3")]
     #[test_case("1.2+3", "1.2" ; "1p2 plus 3")]
     #[test_case("1e2.3", "1e2" ; "1e2p3")]
-    // patholohical case ("syntactically" ok, semantically wrong)
+    // pathological case ("syntactically" ok, semantically wrong)
     #[test_case(".", "" ; "point")]
     #[test_case("+", "" ; "plus")]
     #[test_case("-", "" ; "minus")]
@@ -541,7 +541,7 @@ mod test {
     #[test_case("rad")]
     #[test_case("%"; "percent")]
     #[test_case("10*"; "ten star")]
-    #[test_case("10^"; "ten carret")]
+    #[test_case("10^"; "ten caret")]
     #[test_case("[pi]")]
     #[test_case("ab[c+ef]")]
     #[test_case("ab[{]")]
@@ -562,7 +562,7 @@ mod test {
     #[test_case("m}", "m"; "curly close")]
     #[test_case("m(", "m"; "paren open")]
     #[test_case("m)", "m"; "paren close")]
-    #[test_case("m]", "m"; "sqare close")]
+    #[test_case("m]", "m"; "square close")]
     #[test_case("m=", "m"; "equal")]
     #[test_case("m\"", "m"; "quote")]
     #[test_case("mé", "m"; "invalid")]

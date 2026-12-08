@@ -83,7 +83,7 @@ impl Error for UcumError<'_> {}
 pub trait ResultExt<'a> {
     /// See [`UcumError::at_location`](./struct.UcumError.html#method.at_location)
     fn at_location(self, txt: &'a [u8], position: usize) -> Self;
-    /// See [`UcumError::at_location`](./struct.UcumError.html#method.with_cause)
+    /// See [`UcumError::with_cause`](./struct.UcumError.html#method.with_cause)
     fn with_cause(self, cause: Box<dyn Error>) -> Self;
 }
 

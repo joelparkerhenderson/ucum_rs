@@ -6,11 +6,11 @@ use super::*;
 use std::fmt;
 use std::ops::Index;
 
-/// An enum for definindex of base dimensions.
+/// An enum for indexing base dimensions.
 pub enum BaseDimension {
     /// The index of the dimension of the base unit 'meter'
     Length = 0,
-    /// The index of the dimension of the base base unit 'second'
+    /// The index of the dimension of the base unit 'second'
     Time = 1,
     /// The index of the dimension of the base unit 'gram'
     Mass = 2,

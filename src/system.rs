@@ -9,7 +9,7 @@ const AVOGADRO: &str = "602213670000000000000000";
 const BOLTZMANN: &str = "0.00000000000000000001380658";
 const NEWTON: &str = ".0000000000000667259";
 const PI: &str = "3.14159265358979323846264338327950288";
-const PLANK: &str = "0.00000000000000000000000000000066260755";
+const PLANCK: &str = "0.00000000000000000000000000000066260755";
 
 pub struct UnitSystem<T> {
     units: HashMap<&'static str, UnitDescription<T>>,
@@ -95,8 +95,8 @@ where
         self.insert_p("micro", "μ", "u", "U", self.inv(1_000_000));
         self.insert_p("nano", "n", "n", "N", self.inv(1_000_000_000));
         self.insert_p("pico", "p", "p", "P", conv("0.000000000001"));
-        self.insert_p("femtp", "f", "f", "F", conv("0.000000000000001"));
-        self.insert_p("attp", "a", "a", "A", conv("0.000000000000000001"));
+        self.insert_p("femto", "f", "f", "F", conv("0.000000000000001"));
+        self.insert_p("atto", "a", "a", "A", conv("0.000000000000000001"));
         self.insert_p("zecto", "z", "z", "ZO", conv("0.000000000000000000001"));
         self.insert_p("yocto", "y", "y", "YO", conv("0.000000000000000000000001"));
     }
@@ -190,7 +190,7 @@ where
     fn fill_in_iso1000_et_al(&mut self) {
         let pi: T = conv(PI);
         let gon = pi.clone() / 200.into();
-        self.insert_r("gone, grade", "ᵍ", "gon", "GON", gon, RAD, false, None);
+        self.insert_r("gon, grade", "ᵍ", "gon", "GON", gon, RAD, false, None);
         let deg = pi.clone() / 180.into();
         self.insert_r("degree", "°", "deg", "DEG", deg, RAD, false, None);
         let min = pi.clone() / 10800.into();
@@ -334,11 +334,11 @@ where
         let newton_dim = G * M / (S * S);
         let joule_dim = newton_dim * M;
         self.insert_c(
-            "Plank constant",
+            "Planck constant",
             "h",
             "[h]",
             "[H]",
-            conv(PLANK),
+            conv(PLANCK),
             joule_dim * S,
         );
         self.insert_c(
@@ -386,7 +386,7 @@ where
             G,
         );
         self.insert_c(
-            "electron mass",
+            "proton mass",
             "mₚ",
             "[m_p]",
             "[M_P]",
@@ -412,7 +412,7 @@ where
         );
         let pascal_dim = newton_dim / (M * M);
         self.insert_r(
-            "standard atomsphere",
+            "standard atmosphere",
             "atm",
             "atm",
             "ATM",
@@ -441,7 +441,7 @@ where
         );
     }
 
-    /// Natural units: http://unitsofmeasure.org/ucum.html#para-33
+    /// CGS units: http://unitsofmeasure.org/ucum.html#para-33
     fn fill_in_cgs(&mut self) {
         let c = T::from(1) / 100.into();
         let c2 = c.clone() * c.clone();
@@ -479,7 +479,7 @@ where
         );
         self.insert_c("stilb", "Sb", "Sb", "SB", 10000.into(), CD / (M * M));
         self.insert_c(
-            "Lambdert",
+            "Lambert",
             "L",
             "Lmb",
             "LMB",
@@ -509,7 +509,7 @@ where
 
     // TODO insert new tables here
 
-    // chose the appropriate key (case sensitive or case insensitive)
+    // choose the appropriate key (case sensitive or case insensitive)
     fn get_key<'a>(&self, cs: &'a str, ci: &'a str) -> &'a str {
         if self.system.case_sensitive {
             cs
@@ -903,6 +903,24 @@ mod test {
     use super::*;
     use test_case::test_case;
 
+    #[test_case("[m_e]", "electron mass")]
+    #[test_case("[m_p]", "proton mass")]
+    #[test_case("[h]", "Planck constant")]
+    #[test_case("atm", "standard atmosphere")]
+    #[test_case("Lmb", "Lambert")]
+    #[test_case("gon", "gon, grade")]
+    fn unit_names(unit: &str, name: &str) {
+        let system = UnitSystemFactory::<f64>::new().build();
+        assert_eq!(system.units[unit].name(), name);
+    }
+
+    #[test_case("f", "femto")]
+    #[test_case("a", "atto")]
+    fn prefix_names(prefix: &str, name: &str) {
+        let system = UnitSystemFactory::<f64>::new().build();
+        assert_eq!(system.prefixes[prefix].name(), name);
+    }
+
     #[test]
     fn test_ten_star() {
         let system = UnitSystemFactory::<f64>::new().build();
@@ -912,7 +930,7 @@ mod test {
     }
 
     #[test]
-    fn test_ten_carret() {
+    fn test_ten_caret() {
         let system = UnitSystemFactory::<f64>::new().build();
         let q = system.units["10^"].make_quantity(1.0);
         assert_eq!(q.magnitude(), 10.0);
