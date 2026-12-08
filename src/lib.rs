@@ -42,7 +42,7 @@
 //! + [x] [Table 14: Troy weights](http://unitsofmeasure.org/ucum.html#troy)
 //! + [x] [Table 15: Apothecaries' weights](http://unitsofmeasure.org/ucum.html#apoth)
 //! + [x] [Table 16: Units used in typesetting](http://unitsofmeasure.org/ucum.html#typeset)
-//! + [ ] [Table 17: Other Units for Heat and Temperature](http://unitsofmeasure.org/ucum.html#heat)
+//! + [x] [Table 17: Other Units for Heat and Temperature](http://unitsofmeasure.org/ucum.html#heat)
 //! + [ ] [Table 18: Units Used Predominantly in Clinical Medicine](http://unitsofmeasure.org/ucum.html#clinical)
 //! + [ ] [Table 19: Units used in Chemical and Biomedical Laboratories](http://unitsofmeasure.org/ucum.html#chemical)
 //! + [ ] [Table 20: Levels](http://unitsofmeasure.org/ucum.html#levels)
@@ -222,6 +222,11 @@ mod test {
     #[test_case("36 km/h", "m/s", 10.0)]
     #[test_case("1 m", "cm", 100.0)]
     #[test_case("1 J", "kg.m2/s2", 1.0)]
+    #[test_case("300 K", "[degF]", 80.33)]
+    #[test_case("98.6 [degF]", "Cel", 37.0)]
+    #[test_case("20 Cel", "[degRe]", 16.0)]
+    #[test_case("100 Cel", "[degRe]", 80.0)]
+    #[test_case("1 kcal", "[Cal]", 1.0)]
     fn convert(txt: &str, unit: &str, exp: f64) {
         let system = UnitSystem::<f64>::default();
         let q = system.parse(txt).unwrap();
@@ -313,6 +318,8 @@ mod test {
     #[test_case("[OZ_TR]", "[oz_tr]")]
     #[test_case("[DR_AP]", "[dr_ap]")]
     #[test_case("[PNT]", "[pnt]")]
+    #[test_case("[DEGR]", "[degR]")]
+    #[test_case("[BTU_IT]", "[Btu_IT]")]
     fn case_insensitive(txt1: &str, txt2: &str) {
         let ci_system = UnitSystemFactory::<f64>::new()
             .case_sensitive(false)

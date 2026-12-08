@@ -85,6 +85,7 @@ where
         self.fill_in_troy();
         self.fill_in_apothecaries();
         self.fill_in_typesetting();
+        self.fill_in_heat();
         // TODO call new table methods here
         self.system
     }
@@ -1186,6 +1187,168 @@ where
         );
     }
 
+    /// Other units for heat and temperature: http://unitsofmeasure.org/ucum.html#heat
+    fn fill_in_heat(&mut self) {
+        self.insert_f(
+            "degree Fahrenheit",
+            "°F",
+            "[degF]",
+            "[DEGF]",
+            false,
+            Function::DegF,
+            "5",
+            "K/9",
+        );
+        self.insert_d(
+            "degree Rankine",
+            "°R",
+            "[degR]",
+            "[DEGR]",
+            false,
+            "5",
+            "K/9",
+        );
+        self.insert_f(
+            "degree Réaumur",
+            "°Ré",
+            "[degRe]",
+            "[DEGRE]",
+            false,
+            Function::DegRe,
+            "5",
+            "K/4",
+        );
+        self.insert_d(
+            "calorie at 15 °C",
+            "cal15°C",
+            "cal_[15]",
+            "CAL_[15]",
+            true,
+            "4.18580",
+            "J",
+        );
+        self.insert_d(
+            "calorie at 20 °C",
+            "cal20°C",
+            "cal_[20]",
+            "CAL_[20]",
+            true,
+            "4.18190",
+            "J",
+        );
+        self.insert_d(
+            "mean calorie",
+            "calm",
+            "cal_m",
+            "CAL_M",
+            true,
+            "4.19002",
+            "J",
+        );
+        self.insert_d(
+            "international table calorie",
+            "calIT",
+            "cal_IT",
+            "CAL_IT",
+            true,
+            "4.1868",
+            "J",
+        );
+        self.insert_d(
+            "thermochemical calorie",
+            "calth",
+            "cal_th",
+            "CAL_TH",
+            true,
+            "4.184",
+            "J",
+        );
+        self.insert_d("calorie", "cal", "cal", "CAL", true, "1", "cal_th");
+        self.insert_d(
+            "nutrition label Calories",
+            "Cal",
+            "[Cal]",
+            "[CAL]",
+            false,
+            "1",
+            "kcal_th",
+        );
+        self.insert_d(
+            "British thermal unit at 39 °F",
+            "Btu39°F",
+            "[Btu_39]",
+            "[BTU_39]",
+            false,
+            "1.05967",
+            "kJ",
+        );
+        self.insert_d(
+            "British thermal unit at 59 °F",
+            "Btu59°F",
+            "[Btu_59]",
+            "[BTU_59]",
+            false,
+            "1.05480",
+            "kJ",
+        );
+        self.insert_d(
+            "British thermal unit at 60 °F",
+            "Btu60°F",
+            "[Btu_60]",
+            "[BTU_60]",
+            false,
+            "1.05468",
+            "kJ",
+        );
+        self.insert_d(
+            "mean British thermal unit",
+            "Btum",
+            "[Btu_m]",
+            "[BTU_M]",
+            false,
+            "1.05587",
+            "kJ",
+        );
+        self.insert_d(
+            "international table British thermal unit",
+            "BtuIT",
+            "[Btu_IT]",
+            "[BTU_IT]",
+            false,
+            "1.05505585262",
+            "kJ",
+        );
+        self.insert_d(
+            "thermochemical British thermal unit",
+            "Btuth",
+            "[Btu_th]",
+            "[BTU_TH]",
+            false,
+            "1.054350",
+            "kJ",
+        );
+        self.insert_d(
+            "British thermal unit",
+            "btu",
+            "[Btu]",
+            "[BTU]",
+            false,
+            "1",
+            "[Btu_th]",
+        );
+        self.insert_d(
+            "horsepower",
+            "[HP]",
+            "[HP]",
+            "[HP]",
+            false,
+            "550",
+            "[ft_i].[lbf_av]/s",
+        );
+        self.insert_d("tex", "tex", "tex", "TEX", true, "1", "g/km");
+        self.insert_d("Denier", "den", "[den]", "[DEN]", false, "1", "g/9/km");
+    }
+
     // TODO insert new tables here
 
     // choose the appropriate key (case sensitive or case insensitive)
@@ -2138,6 +2301,29 @@ mod test {
     #[test_case("[ligne]", "2.25555555556 mm")]
     #[test_case("[didot]", "0.375925925926 mm")]
     #[test_case("[cicero]", "4.51111111111 mm")]
+    #[test_case("32 [degF]", "273.15 K")]
+    #[test_case("212 [degF]", "373.15 K")]
+    #[test_case("-40 [degF]", "233.15 K")]
+    #[test_case("491.67 [degR]", "273.15 K")]
+    #[test_case("80 [degRe]", "373.15 K")]
+    #[test_case("0 [degRe]", "273.15 K")]
+    #[test_case("cal_[15]", "4.1858 J")]
+    #[test_case("cal_[20]", "4.1819 J")]
+    #[test_case("cal_m", "4.19002 J")]
+    #[test_case("cal_IT", "4.1868 J")]
+    #[test_case("cal_th", "4.184 J")]
+    #[test_case("cal", "4.184 J")]
+    #[test_case("[Cal]", "4184 J")]
+    #[test_case("[Btu_39]", "1059.67 J")]
+    #[test_case("[Btu_59]", "1054.80 J")]
+    #[test_case("[Btu_60]", "1054.68 J")]
+    #[test_case("[Btu_m]", "1055.87 J")]
+    #[test_case("[Btu_IT]", "1055.05585262 J")]
+    #[test_case("[Btu_th]", "1054.35 J")]
+    #[test_case("[Btu]", "1054.35 J")]
+    #[test_case("[HP]", "745.69987158227 W")]
+    #[test_case("tex", "1 mg/m")]
+    #[test_case("[den]", "0.111111111 mg/m")]
     // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();
