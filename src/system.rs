@@ -11,12 +11,17 @@ const NEWTON: &str = "0.0000000000000667430";
 const PI: &str = "3.14159265358979323846264338327950288";
 const PLANCK: &str = "0.000000000000000000000000000000662607015";
 
+/// A system of UCUM units and prefixes, used to parse quantities and units.
+///
+/// Use [`UnitSystem::default`] for the standard case-sensitive system,
+/// or [`UnitSystemFactory`] to configure it.
 pub struct UnitSystem<T> {
     units: HashMap<&'static str, UnitDescription<T>>,
     prefixes: BTreeMap<&'static str, PrefixDescription<T>>,
     case_sensitive: bool,
 }
 
+/// A builder for [`UnitSystem`].
 pub struct UnitSystemFactory<T> {
     // configuration
     // TODO put here fields indicating which tables to include
@@ -58,6 +63,8 @@ where
 
     // configuration
 
+    /// Whether the built system uses the case-sensitive (`c/s`) codes of UCUM
+    /// (the default), or the case-insensitive (`c/i`) ones.
     pub fn case_sensitive(mut self, case_sensitive: bool) -> Self {
         self.system.case_sensitive = case_sensitive;
         self
@@ -68,6 +75,7 @@ where
 
     // other public methods
 
+    /// Build the unit system, containing all the units and prefixes defined by UCUM.
     pub fn build(mut self) -> UnitSystem<T> {
         self.fill_in_std_prefixes();
         self.fill_in_info_prefixes();
@@ -2108,6 +2116,9 @@ where
 impl<T> UnitSystem<T> {
     // public methods
 
+    /// Parse a quantity, i.e. an optional value followed by a unit term, e.g. `"35.5 km/h"`.
+    ///
+    /// A unit without a value means 1 of that unit; a value without a unit is dimensionless.
     pub fn parse(&self, txt: &str) -> UcumResult<Quantity<T>>
     where
         T: Clone
@@ -2122,6 +2133,7 @@ impl<T> UnitSystem<T> {
         self.parse_bytes(txt.as_bytes())
     }
 
+    /// Parse a quantity from bytes; see [`parse`](UnitSystem::parse).
     pub fn parse_bytes(&self, txt: &[u8]) -> UcumResult<Quantity<T>>
     where
         T: Clone
@@ -2136,6 +2148,7 @@ impl<T> UnitSystem<T> {
         self.parser(txt).parse_value()
     }
 
+    /// Build a [`Parser`] for `txt` using this system.
     pub fn parser<'s, 't>(&'s self, txt: &'t [u8]) -> Parser<'s, 't, T> {
         Parser::new(self, txt)
     }
@@ -2216,6 +2229,8 @@ impl<T> UnitSystem<T> {
         }
     }
 
+    /// Look up a possibly prefixed unit symbol (e.g. `km`), and return the descriptions
+    /// of its prefix (if any) and of its unit, or `None` if it is not recognized.
     pub fn get_descriptions<'s>(
         &'s self,
         prefixed_unit: &'s str,
@@ -2293,6 +2308,7 @@ impl<'a, T> std::ops::Index<&'a str> for UnitSystem<T> {
     }
 }
 
+/// The description of a unit in a [`UnitSystem`].
 #[derive(Debug)]
 pub struct UnitDescription<T> {
     name: &'static str,
@@ -2305,22 +2321,27 @@ pub struct UnitDescription<T> {
 }
 
 impl<T> UnitDescription<T> {
+    /// The full name of this unit, e.g. `"meter"`.
     pub fn name(&self) -> &'static str {
         self.name
     }
 
+    /// The print symbol of this unit, e.g. `"°C"`.
     pub fn print(&self) -> &'static str {
         self.print
     }
 
+    /// The case-sensitive code of this unit, e.g. `"Cel"`.
     pub fn cs(&self) -> &'static str {
         self.cs
     }
 
+    /// The case-insensitive code of this unit, e.g. `"CEL"`.
     pub fn ci(&self) -> &'static str {
         self.ci
     }
 
+    /// Whether this unit is metric, i.e. accepts prefixes.
     pub fn metric(&self) -> bool {
         self.metric
     }
@@ -2354,6 +2375,9 @@ impl<T> UnitDescription<T> {
         self.quantity.clone()
     }
 
+    /// The quantity corresponding to `magnitude` expressed in this unit.
+    ///
+    /// For special units (e.g. `Cel`), the unit's conversion function is applied.
     pub fn make_quantity(&self, magnitude: T) -> Quantity<T>
     where
         T: Clone + Mul<T, Output = T>,
@@ -2367,6 +2391,7 @@ impl<T> UnitDescription<T> {
     }
 }
 
+/// The description of a prefix in a [`UnitSystem`].
 #[derive(Debug)]
 pub struct PrefixDescription<T> {
     name: &'static str,
@@ -2377,22 +2402,27 @@ pub struct PrefixDescription<T> {
 }
 
 impl<T> PrefixDescription<T> {
+    /// The full name of this prefix, e.g. `"kilo"`.
     pub fn name(&self) -> &'static str {
         self.name
     }
 
+    /// The print symbol of this prefix, e.g. `"μ"`.
     pub fn print(&self) -> &'static str {
         self.print
     }
 
+    /// The case-sensitive code of this prefix, e.g. `"u"`.
     pub fn cs(&self) -> &'static str {
         self.cs
     }
 
+    /// The case-insensitive code of this prefix, e.g. `"U"`.
     pub fn ci(&self) -> &'static str {
         self.ci
     }
 
+    /// The multiplicative value of this prefix, e.g. 1000 for kilo.
     pub fn value(&self) -> T
     where
         T: Clone,
@@ -2400,6 +2430,7 @@ impl<T> PrefixDescription<T> {
         self.value.clone()
     }
 
+    /// A reference to the multiplicative value of this prefix.
     pub fn borrow_value(&self) -> &T {
         &self.value
     }

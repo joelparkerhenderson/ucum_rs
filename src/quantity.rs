@@ -5,6 +5,11 @@ use std::cmp::{Ordering, PartialOrd};
 use std::fmt;
 use std::ops::{DivAssign, MulAssign};
 
+/// A physical quantity: a magnitude, expressed in the base units of UCUM
+/// (m, s, g, rad, K, C, cd), together with a [`Dimension`].
+///
+/// Quantities with the same dimension can be compared and added;
+/// quantities can always be multiplied and divided.
 #[derive(Copy, Clone, Debug, Default, Eq, Hash, PartialEq)]
 pub struct Quantity<T> {
     /// The magnitude of this quantity (compared to the base units)
@@ -14,6 +19,7 @@ pub struct Quantity<T> {
 }
 
 impl<T> Quantity<T> {
+    /// Build a quantity from its magnitude (in base units) and its dimension.
     pub fn new(magnitude: T, dimension: Dimension) -> Self {
         Quantity {
             magnitude,
@@ -21,6 +27,7 @@ impl<T> Quantity<T> {
         }
     }
 
+    /// The magnitude of this quantity, expressed in base units.
     #[inline]
     pub fn magnitude(&self) -> T
     where
@@ -29,16 +36,19 @@ impl<T> Quantity<T> {
         self.magnitude.clone()
     }
 
+    /// A reference to the magnitude of this quantity, expressed in base units.
     #[inline]
     pub fn borrow_magnitude(&self) -> &T {
         &self.magnitude
     }
 
+    /// The dimension of this quantity.
     #[inline]
     pub fn dimension(&self) -> Dimension {
         self.dimension
     }
 
+    /// Convert the magnitude of this quantity into another numeric type.
     pub fn cast<U>(self) -> Quantity<U>
     where
         U: From<T>,
@@ -49,6 +59,7 @@ impl<T> Quantity<T> {
         }
     }
 
+    /// Raise this quantity to the given (possibly negative) power.
     pub fn raise(&mut self, power: i8)
     where
         T: Clone + Div<T, Output = T> + From<i32> + MulAssign,
@@ -66,6 +77,7 @@ impl<T> Quantity<T> {
         }
     }
 
+    /// Return a copy of this quantity raised to the given (possibly negative) power.
     #[inline]
     pub fn raised(&self, power: i8) -> Quantity<T>
     where
@@ -76,6 +88,7 @@ impl<T> Quantity<T> {
         r
     }
 
+    /// Invert this quantity (i.e. raise it to the power -1).
     pub fn invert(&mut self)
     where
         T: Clone + Div<T, Output = T> + From<i32> + MulAssign,
@@ -83,6 +96,7 @@ impl<T> Quantity<T> {
         self.raise(-1)
     }
 
+    /// Return an inverted copy of this quantity.
     #[inline]
     pub fn inverted(&self) -> Quantity<T>
     where
@@ -91,6 +105,7 @@ impl<T> Quantity<T> {
         self.raised(-1)
     }
 
+    /// Return a copy of this quantity with a non-negative magnitude.
     #[inline]
     pub fn abs(&self) -> Quantity<T>
     where

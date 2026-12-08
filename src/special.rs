@@ -40,6 +40,7 @@ where
     T: Add<T, Output = T> + Clone + FromStr + Sub<T, Output = T> + 'static,
     <T as FromStr>::Err: fmt::Debug,
 {
+    /// Build a boxed converter for degrees Celsius.
     #[allow(clippy::new_ret_no_self)]
     pub fn new() -> Box<dyn Converter<T>> {
         Box::new(Celsius {
