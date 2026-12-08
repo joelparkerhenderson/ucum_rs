@@ -1,4 +1,4 @@
-//! Special units conversion funcions.
+//! Special units conversion functions.
 //! See <http://unitsofmeasure.org/ucum.html#section-Special-Units-on-non-ratio-Scales>
 
 use super::*;

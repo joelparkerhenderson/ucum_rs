@@ -2,7 +2,7 @@ use std::error::Error;
 use std::process::exit;
 /// Example usage:
 ///   convert 1A         # display a quantity in standard units
-///   convert 1m/s km/h  # display a quanyity in another (compatible) unit
+///   convert 1m/s km/h  # display a quantity in another (compatible) unit
 use ucum::prelude::*;
 
 fn main() -> Result<(), Box<dyn Error>> {
