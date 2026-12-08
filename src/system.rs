@@ -22,6 +22,9 @@ pub struct UnitSystemFactory<T> {
     // TODO put here fields indicating which tables to include
     // factory inners
     system: UnitSystem<T>,
+    // a case-sensitive copy of the system being built,
+    // used to interpret UCUM definitions (which use case-sensitive codes)
+    defs: UnitSystem<T>,
     one: T,
     kilo: T,
     milli: T,
@@ -34,6 +37,7 @@ where
     fn default() -> Self {
         UnitSystemFactory {
             system: UnitSystem::new(),
+            defs: UnitSystem::new(),
             one: 1.into(),
             kilo: 1000.into(),
             milli: T::from(1) / 1000.into(),
@@ -44,8 +48,8 @@ where
 impl<T> UnitSystemFactory<T>
 where
     T: Add<T, Output = T> + Div<T, Output = T> + Mul<T, Output = T> + Sub<T, Output = T>,
-    T: Clone + From<i32> + FromStr + 'static,
-    <T as FromStr>::Err: std::fmt::Debug,
+    T: Clone + From<i32> + FromStr + MulAssign + 'static,
+    <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
 {
     /// Make a default unit system supporting only the base and SI units.
     pub fn new() -> Self {
@@ -72,6 +76,8 @@ where
         self.fill_in_iso1000_et_al();
         self.fill_in_natural_units();
         self.fill_in_cgs();
+        self.fill_in_intcust();
+        // TODO call new table methods here
         self.system
     }
 
@@ -199,9 +205,7 @@ where
         self.insert_r("second", "''", "''", "''", sec, RAD, false, None);
 
         self.insert_m("liter", "l", "l", "L", M * M * M);
-        if self.system.case_sensitive {
-            self.insert_m("liter", "L", "L", "L", M * M * M);
-        }
+        self.insert_m("liter", "L", "L", "L", M * M * M);
         self.insert_c("are", "a", "ar", "AR", 100.into(), M * M);
 
         self.insert_r("minute", "min", "min", "MIN", 60.into(), S, false, None);
@@ -507,6 +511,102 @@ where
         );
     }
 
+    /// International customary units: http://unitsofmeasure.org/ucum.html#intcust
+    fn fill_in_intcust(&mut self) {
+        self.insert_d("inch", "in", "[in_i]", "[IN_I]", false, "254e-2", "cm");
+        self.insert_d("foot", "ft", "[ft_i]", "[FT_I]", false, "12", "[in_i]");
+        self.insert_d("yard", "yd", "[yd_i]", "[YD_I]", false, "3", "[ft_i]");
+        self.insert_d("mile", "mi", "[mi_i]", "[MI_I]", false, "5280", "[ft_i]");
+        self.insert_d("fathom", "fth", "[fth_i]", "[FTH_I]", false, "6", "[ft_i]");
+        self.insert_d(
+            "nautical mile",
+            "n.mi",
+            "[nmi_i]",
+            "[NMI_I]",
+            false,
+            "1852",
+            "m",
+        );
+        self.insert_d("knot", "knot", "[kn_i]", "[KN_I]", false, "1", "[nmi_i]/h");
+        self.insert_d(
+            "square inch",
+            "[sin_i]",
+            "[sin_i]",
+            "[SIN_I]",
+            false,
+            "1",
+            "[in_i]2",
+        );
+        self.insert_d(
+            "square foot",
+            "[sft_i]",
+            "[sft_i]",
+            "[SFT_I]",
+            false,
+            "1",
+            "[ft_i]2",
+        );
+        self.insert_d(
+            "square yard",
+            "[syd_i]",
+            "[syd_i]",
+            "[SYD_I]",
+            false,
+            "1",
+            "[yd_i]2",
+        );
+        self.insert_d(
+            "cubic inch",
+            "[cin_i]",
+            "[cin_i]",
+            "[CIN_I]",
+            false,
+            "1",
+            "[in_i]3",
+        );
+        self.insert_d(
+            "cubic foot",
+            "[cft_i]",
+            "[cft_i]",
+            "[CFT_I]",
+            false,
+            "1",
+            "[ft_i]3",
+        );
+        self.insert_d(
+            "cubic yard",
+            "cu.yd",
+            "[cyd_i]",
+            "[CYD_I]",
+            false,
+            "1",
+            "[yd_i]3",
+        );
+        self.insert_d(
+            "board foot",
+            "[bf_i]",
+            "[bf_i]",
+            "[BF_I]",
+            false,
+            "144",
+            "[in_i]3",
+        );
+        self.insert_d(
+            "cord", "[cr_i]", "[cr_i]", "[CR_I]", false, "128", "[ft_i]3",
+        );
+        self.insert_d("mil", "mil", "[mil_i]", "[MIL_I]", false, "1e-3", "[in_i]");
+        self.insert_d(
+            "circular mil",
+            "circ.mil",
+            "[cml_i]",
+            "[CML_I]",
+            false,
+            "1",
+            "[pi]/4.[mil_i]2",
+        );
+        self.insert_d("hand", "hd", "[hd_i]", "[HD_I]", false, "4", "[in_i]");
+    }
+
     // TODO insert new tables here
 
     // choose the appropriate key (case sensitive or case insensitive)
@@ -528,6 +628,15 @@ where
         ci: &'static str,
         value: T,
     ) {
+        debug_assert!(!self.defs.prefixes.contains_key(cs));
+        let pd = PrefixDescription {
+            name,
+            print,
+            cs,
+            ci,
+            value: value.clone(),
+        };
+        self.defs.prefixes.insert(cs, pd);
         let key = self.get_key(cs, ci);
         debug_assert!(!self.system.prefixes.contains_key(key));
         let pd = PrefixDescription {
@@ -554,9 +663,27 @@ where
         metric: bool,
         converter: Option<Box<dyn Converter<T>>>,
     ) {
-        let key = self.get_key(cs, ci);
-        debug_assert!(!self.system.units.contains_key(key));
         let quantity = Quantity::new(magnitude, dimension);
+        // the copy used for definitions never needs converters,
+        // since special units are never used in definitions
+        debug_assert!(!self.defs.units.contains_key(cs));
+        let ud = UnitDescription {
+            name,
+            print,
+            cs,
+            ci,
+            quantity: quantity.clone(),
+            metric,
+            converter: None,
+        };
+        self.defs.units.insert(cs, ud);
+        let key = self.get_key(cs, ci);
+        if self.system.units.contains_key(key) {
+            // several units may share the same case-insensitive code (e.g. l and L);
+            // they are then equivalent, and only the first one is kept
+            debug_assert!(!self.system.case_sensitive);
+            return;
+        }
         let ud = UnitDescription {
             name,
             print,
@@ -661,6 +788,45 @@ where
     ) {
         let one = self.one.clone();
         self.insert_r(name, print, cs, ci, one, dimension, true, Some(converter))
+    }
+
+    /// insert unit defined as `value` times `unit`,
+    /// where `unit` is a UCUM term using previously defined units
+    #[allow(clippy::too_many_arguments)]
+    fn insert_d(
+        &mut self,
+        name: &'static str,
+        print: &'static str,
+        cs: &'static str,
+        ci: &'static str,
+        metric: bool,
+        value: &str,
+        unit: &str,
+    ) {
+        let quantity = self.define(value, unit);
+        let magnitude = quantity.magnitude();
+        self.insert_r(
+            name,
+            print,
+            cs,
+            ci,
+            magnitude,
+            quantity.dimension(),
+            metric,
+            None,
+        )
+    }
+
+    /// compute the quantity `value` times `unit`,
+    /// where `unit` is a UCUM term using previously defined units
+    fn define(&self, value: &str, unit: &str) -> Quantity<T> {
+        let quantity = self
+            .defs
+            .parser(unit.as_bytes())
+            .parse_unit()
+            .unwrap_or_else(|e| panic!("invalid UCUM definition {:?}: {}", unit, e));
+        let value: T = conv(value);
+        Quantity::new(value * quantity.magnitude(), quantity.dimension())
     }
 
     #[inline]
@@ -835,8 +1001,8 @@ impl<T> UnitSystem<T> {
 impl<T> Default for UnitSystem<T>
 where
     T: Add<T, Output = T> + Div<T, Output = T> + Mul<T, Output = T> + Sub<T, Output = T>,
-    T: Clone + From<i32> + FromStr + 'static,
-    <T as FromStr>::Err: std::fmt::Debug,
+    T: Clone + From<i32> + FromStr + MulAssign + 'static,
+    <T as FromStr>::Err: std::error::Error + Send + Sync + 'static,
 {
     fn default() -> Self {
         UnitSystemFactory::default().build()
@@ -1280,6 +1446,24 @@ mod test {
     #[test_case("R", "2.58 10*-4.C/kg")]
     #[test_case("RAD", "100 erg/g")]
     #[test_case("REM", "1 RAD")]
+    #[test_case("[in_i]", "2.54 cm")]
+    #[test_case("[ft_i]", "0.3048 m")]
+    #[test_case("[yd_i]", "0.9144 m")]
+    #[test_case("[mi_i]", "1609.344 m")]
+    #[test_case("[fth_i]", "1.8288 m")]
+    #[test_case("[nmi_i]", "1852 m")]
+    #[test_case("[kn_i]", "0.514444444 m/s")]
+    #[test_case("[sin_i]", "6.4516 cm2")]
+    #[test_case("[sft_i]", "0.09290304 m2")]
+    #[test_case("[syd_i]", "0.83612736 m2")]
+    #[test_case("[cin_i]", "16.387064 cm3")]
+    #[test_case("[cft_i]", "28.316846592 L")]
+    #[test_case("[cyd_i]", "0.764554857984 m3")]
+    #[test_case("[bf_i]", "2.359737216 L")]
+    #[test_case("[cr_i]", "3.624556363776 m3")]
+    #[test_case("[mil_i]", "25.4 um")]
+    #[test_case("[cml_i]", "5.0670748e-10 m2")]
+    #[test_case("[hd_i]", "10.16 cm")]
     // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();
