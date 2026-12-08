@@ -92,7 +92,6 @@ where
         self.fill_in_levels();
         self.fill_in_misc();
         self.fill_in_infotech();
-        // TODO call new table methods here
         self.system
     }
 
@@ -1850,8 +1849,6 @@ where
         self.insert_p("tebi", "Ti", "Ti", "TIB", conv("1099511627776"));
     }
 
-    // TODO insert new tables here
-
     // choose the appropriate key (case sensitive or case insensitive)
     fn get_key<'a>(&self, cs: &'a str, ci: &'a str) -> &'a str {
         if self.system.case_sensitive {
@@ -2911,7 +2908,6 @@ mod test {
     #[test_case("MiBy", "1048576 By")]
     #[test_case("Gibit", "1073741824 bit")]
     #[test_case("TiBy", "1099511627776 By")]
-    // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();
         let unit = system.parse(txt1).unwrap();
