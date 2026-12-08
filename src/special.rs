@@ -11,7 +11,7 @@ use std::fmt;
 /// A value `v` expressed in the special unit corresponds to the quantity
 /// `to_standard(v)` times `b`;
 /// conversely, a quantity `q` corresponds to the value `from_standard(q / b)`.
-pub trait Converter<T> {
+pub trait Converter<T>: Send + Sync {
     /// Convert a value expressed in the special unit
     /// into a multiple of the unit's base quantity.
     fn to_standard(&self, value: T) -> T;
@@ -37,11 +37,15 @@ pub struct Celsius<T> {
 
 impl<T> Celsius<T>
 where
-    T: Add<T, Output = T> + Clone + FromStr + Sub<T, Output = T> + 'static,
+    T: Add<T, Output = T> + Clone + FromStr + Send + Sync + Sub<T, Output = T> + 'static,
     <T as FromStr>::Err: fmt::Debug,
 {
     /// Build a boxed converter for degrees Celsius.
+    ///
+    /// # Panics
+    /// Panics if `T::from_str` fails on `"273.15"`.
     #[allow(clippy::new_ret_no_self)]
+    #[must_use]
     pub fn new() -> Box<dyn Converter<T>> {
         Box::new(Celsius {
             delta: "273.15".parse().unwrap(),
@@ -51,7 +55,7 @@ where
 
 impl<T> Converter<T> for Celsius<T>
 where
-    T: Add<T, Output = T> + Clone + Sub<T, Output = T>,
+    T: Add<T, Output = T> + Clone + Send + Sync + Sub<T, Output = T>,
 {
     fn to_standard(&self, value: T) -> T {
         value + self.delta.clone()
@@ -78,6 +82,34 @@ pub trait Real: Sized {
     fn atan(self) -> Self;
     /// The square root.
     fn sqrt(self) -> Self;
+    /// Raise `self` to the floating-point power `n`.
+    fn powf(self, n: Self) -> Self
+    where
+        Self: Mul<Self, Output = Self>,
+    {
+        (n * self.ln()).exp()
+    }
+    /// Base-2 exponential (`2^self`).
+    fn exp2(self) -> Self
+    where
+        Self: From<i8> + Mul<Self, Output = Self>,
+    {
+        Self::from(2).powf(self)
+    }
+    /// Base-10 logarithm.
+    fn log10(self) -> Self
+    where
+        Self: From<i8> + Div<Self, Output = Self>,
+    {
+        self.ln() / Self::from(10).ln()
+    }
+    /// Base-2 logarithm.
+    fn log2(self) -> Self
+    where
+        Self: From<i8> + Div<Self, Output = Self>,
+    {
+        self.ln() / Self::from(2).ln()
+    }
 }
 
 macro_rules! impl_real {
@@ -97,6 +129,18 @@ macro_rules! impl_real {
             }
             fn sqrt(self) -> Self {
                 <$t>::sqrt(self)
+            }
+            fn powf(self, n: Self) -> Self {
+                <$t>::powf(self, n)
+            }
+            fn exp2(self) -> Self {
+                <$t>::exp2(self)
+            }
+            fn log10(self) -> Self {
+                <$t>::log10(self)
+            }
+            fn log2(self) -> Self {
+                <$t>::log2(self)
             }
         }
     };
@@ -144,7 +188,7 @@ pub enum Function {
     Sqrt,
 }
 
-fn num<T: From<i32>>(i: i32) -> T {
+fn num<T: From<i8>>(i: i8) -> T {
     T::from(i)
 }
 
@@ -158,30 +202,22 @@ where
 
 fn pi<T>() -> T
 where
-    T: Real + From<i32> + Mul<T, Output = T>,
+    T: Real + From<i8> + Mul<T, Output = T>,
 {
     num::<T>(4) * num::<T>(1).atan()
 }
 
-/// `base` raised to the power `exponent`
-fn pow<T>(base: i32, exponent: T) -> T
+/// Logarithm of `x` in base `base`.
+fn log_base<T>(base: T, x: T) -> T
 where
-    T: Real + From<i32> + Mul<T, Output = T>,
+    T: Real + Div<T, Output = T>,
 {
-    (exponent * num::<T>(base).ln()).exp()
-}
-
-/// logarithm of `x` in base `base`
-fn log<T>(base: i32, x: T) -> T
-where
-    T: Real + From<i32> + Div<T, Output = T>,
-{
-    x.ln() / num::<T>(base).ln()
+    x.ln() / base.ln()
 }
 
 impl<T> Converter<T> for Function
 where
-    T: Real + Clone + From<i32> + FromStr,
+    T: Real + Clone + From<i8> + FromStr,
     T: Add<T, Output = T> + Sub<T, Output = T> + Mul<T, Output = T> + Div<T, Output = T>,
     <T as FromStr>::Err: fmt::Debug,
 {
@@ -192,16 +228,16 @@ where
             DegF => v + dec("459.67"),
             DegRe => v + dec("218.52"),
             TanTimes100 => (v / num(100)).atan(),
-            HundredTan => (v / num(100)).atan() * num(180) / pi(),
-            HpX => pow(10, num::<T>(0) - v),
-            HpC => pow(100, num::<T>(0) - v),
-            HpM => pow(1000, num::<T>(0) - v),
-            HpQ => pow(50000, num::<T>(0) - v),
-            PH => pow(10, num::<T>(0) - v),
+            HundredTan => (v / num(100)).atan() * dec("180") / pi(),
+            HpX => num::<T>(10).powf(num::<T>(0) - v),
+            HpC => num::<T>(100).powf(num::<T>(0) - v),
+            HpM => dec::<T>("1000").powf(num::<T>(0) - v),
+            HpQ => dec::<T>("50000").powf(num::<T>(0) - v),
+            PH => num::<T>(10).powf(num::<T>(0) - v),
             Ln => v.exp(),
-            Lg => pow(10, v),
-            TwoLg => pow(10, v / num(2)),
-            Ld => pow(2, v),
+            Lg => num::<T>(10).powf(v),
+            TwoLg => num::<T>(10).powf(v / num(2)),
+            Ld => v.exp2(),
             Sqrt => v.clone() * v,
         }
     }
@@ -213,16 +249,16 @@ where
             DegF => x - dec("459.67"),
             DegRe => x - dec("218.52"),
             TanTimes100 => num::<T>(100) * x.tan(),
-            HundredTan => num::<T>(100) * (x * pi() / num(180)).tan(),
-            HpX => num::<T>(0) - log(10, x),
-            HpC => num::<T>(0) - log(100, x),
-            HpM => num::<T>(0) - log(1000, x),
-            HpQ => num::<T>(0) - log(50000, x),
-            PH => num::<T>(0) - log(10, x),
+            HundredTan => num::<T>(100) * (x * pi() / dec("180")).tan(),
+            HpX => num::<T>(0) - x.log10(),
+            HpC => num::<T>(0) - log_base(num::<T>(100), x),
+            HpM => num::<T>(0) - log_base(dec("1000"), x),
+            HpQ => num::<T>(0) - log_base(dec("50000"), x),
+            PH => num::<T>(0) - x.log10(),
             Ln => x.ln(),
-            Lg => log(10, x),
-            TwoLg => num::<T>(2) * log(10, x),
-            Ld => log(2, x),
+            Lg => x.log10(),
+            TwoLg => num::<T>(2) * x.log10(),
+            Ld => x.log2(),
             Sqrt => x.sqrt(),
         }
     }

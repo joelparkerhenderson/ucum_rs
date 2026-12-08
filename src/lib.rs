@@ -12,7 +12,11 @@
 //! let q1 = system.parse("35.5 km/h")?;
 //! let q2 = system.parse("1.1e1 m.s-1")?;
 //! assert!(q1 < q2);
-//! assert!(2*q1 > q2);
+//! assert!(2 * q1 > q2);
+//!
+//! let body_temp = system.make_quantity(37.0, "Cel")?;
+//! assert!((system.convert(&body_temp, "[degF]")? - 98.6).abs() < 1e-9);
+//! assert_eq!(system.validate_unit("Cel")?, Dimension::kelvin());
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
@@ -29,8 +33,8 @@
 //!
 //! + [x] [Table 1: prefix symbols](http://unitsofmeasure.org/ucum.html#prefixes)
 //! + [x] [Table 2: base units](http://unitsofmeasure.org/ucum.html#baseunits)
-//! + [x] [Table 3: dimensionless units](http://unitsofmeasure.org/ucum.html#prefixes)
-//! + [x] [Table 4: SI units](http://unitsofmeasure.org/ucum.html#prefixes)
+//! + [x] [Table 3: dimensionless units](http://unitsofmeasure.org/ucum.html#dimless)
+//! + [x] [Table 4: SI units](http://unitsofmeasure.org/ucum.html#si)
 //! + [x] [Table 5: Other units from ISO 1000, ISO 2955, and some from ANSI X3.50](http://unitsofmeasure.org/ucum.html#iso1000)
 //! + [x] [Table 6: Natural units](http://unitsofmeasure.org/ucum.html#const)
 //! + [x] [Table 7: CGS units](http://unitsofmeasure.org/ucum.html#cgs)
@@ -56,6 +60,7 @@
 //! + [x] Full crate documentation
 
 #![deny(missing_docs)]
+#![deny(rustdoc::broken_intra_doc_links)]
 #![forbid(unsafe_code)]
 
 /// Check that the examples of the README compile and run.
@@ -72,10 +77,8 @@ macro_rules! assert_eq_err {
     ($lhs: expr, $rhs: expr, $err: expr) => {
         let lhs = $lhs as f64;
         let rhs = $rhs as f64;
-        if (1.0 - lhs / rhs).abs() >= $err {
-            dbg!(lhs);
-            dbg!(rhs);
-            assert!(false);
+        if !(lhs == rhs || (1.0 - lhs / rhs).abs() < $err) {
+            panic!("{} != {}", lhs, rhs);
         }
     };
     ($lhs: expr, $rhs: expr) => {
@@ -117,6 +120,8 @@ use system::*;
 
 /// Re-exports most useful symbols from the `ucum` crate.
 pub mod prelude {
+    pub use crate::dimension::{BaseDimension, Dimension};
+    pub use crate::error::{UcumError, UcumResult};
     pub use crate::quantity::Quantity;
     pub use crate::system::{UnitSystem, UnitSystemFactory};
 }
@@ -417,7 +422,7 @@ mod test {
         let system = UnitSystem::<f64>::default();
         let q = system.parse("m-128").unwrap();
         assert_eq!(q.dimension()[BaseDimension::Length], -128);
-        assert_eq!(&format!("{}", q.dimension()), "m⁻128");
+        assert_eq!(&format!("{}", q.dimension()), "m⁻¹²⁸");
     }
 
     #[test_case("m64.m64"; "product")]
@@ -466,5 +471,287 @@ mod test {
     fn get_descriptions_non_ascii(label: &str) {
         let system = UnitSystem::<f64>::default();
         assert!(system.get_descriptions(label).is_none());
+    }
+
+    #[test]
+    fn unit_system_is_send_sync_static() {
+        fn check<T: Send + Sync + 'static>() {}
+        check::<UnitSystem<f64>>();
+        check::<UnitSystem<f32>>();
+
+        let system = UnitSystem::<f64>::default();
+        std::thread::scope(|s| {
+            let h1 = s.spawn(|| system.parse("98.6 [degF]").unwrap());
+            let h2 = s.spawn(|| system.parse("37 Cel").unwrap());
+            let q1 = h1.join().unwrap();
+            let q2 = h2.join().unwrap();
+            assert_eq_q!(q1, q2);
+        });
+    }
+
+    #[test]
+    fn f32_system_works() {
+        let system = UnitSystem::<f32>::default();
+        let q = system.parse("98.6 [degF]").unwrap();
+        let cel = system.convert(&q, "Cel").unwrap();
+        assert!((cel - 37.0f32).abs() < 1e-4);
+        let q2 = system.parse("1000 m").unwrap();
+        assert!((system.convert(&q2, "km").unwrap() - 1.0f32).abs() < 1e-6);
+        let q3 = 2.0f32 * q2;
+        assert!((q3.magnitude() - 2000.0f32).abs() < 1e-6);
+    }
+
+    #[test_case("1 (m) ", 1.0, BaseDimension::Length, 1)]
+    #[test_case("1 (m) / s", 1.0, BaseDimension::Length, 1)]
+    #[test_case("1 1 ", 1.0, BaseDimension::Length, 0)]
+    #[test_case("1 2 . m", 2.0, BaseDimension::Length, 1)]
+    #[test_case("1 m{a} ", 1.0, BaseDimension::Length, 1)]
+    #[test_case("1 m{a} / s", 1.0, BaseDimension::Length, 1)]
+    #[test_case("((m) )", 1.0, BaseDimension::Length, 1)]
+    fn whitespace_around_components(txt: &str, mag: f64, dim: BaseDimension, exp: i8) {
+        let system = UnitSystem::<f64>::default();
+        let q = system.parse(txt).unwrap();
+        assert_eq_err!(q.magnitude(), mag);
+        assert_eq!(q.dimension()[dim], exp);
+    }
+
+    #[test]
+    fn whitespace_after_special_annotation() {
+        let system = UnitSystem::<f64>::default();
+        let q1 = system.parse("1 Cel{room} ").unwrap();
+        let q2 = system.parse("274.15 K").unwrap();
+        assert_eq_q!(q1, q2);
+    }
+
+    #[test_case("(/s)"; "leading slash in parens")]
+    #[test_case("m/(/s)"; "leading slash in denominator parens")]
+    #[test_case("1 0.m"; "zero factor in product")]
+    #[test_case("m.0"; "trailing zero factor in product")]
+    #[test_case("1 m/0"; "zero factor in division")]
+    #[test_case("1 Cel1"; "special with explicit exponent 1")]
+    #[test_case("1 Cel+1"; "special with explicit exponent +1")]
+    #[test_case("1.2.3"; "invalid number with dots")]
+    fn invalid_expressions_rejected(txt: &str) {
+        let system = UnitSystem::<f64>::default();
+        assert!(system.parse(txt).is_err(), "expected error for {:?}", txt);
+    }
+
+    #[test]
+    fn convert_rejects_zero_factor_and_explicit_special_exponent() {
+        let system = UnitSystem::<f64>::default();
+        let q_len = system.parse("1 m").unwrap();
+        assert!(system.convert(&q_len, "0.m").is_err());
+        let q_temp = system.parse("300 K").unwrap();
+        assert!(system.convert(&q_temp, "Cel1").is_err());
+        assert!(system.convert(&q_temp, "Cel+1").is_err());
+    }
+
+    #[test]
+    fn zero_exponent_error_position() {
+        let system = UnitSystem::<f64>::default();
+        let err = system.parse("1 m0").unwrap_err();
+        assert_eq!(err.position(), 3);
+    }
+
+    #[test]
+    fn factor_dot_power_of_ten() {
+        let system = UnitSystem::<f64>::default();
+        let mu0_a = system.parse("4.[pi].10*-7.N/A2").unwrap();
+        let mu0_b = system.parse("[mu_0]").unwrap();
+        assert_eq_q!(mu0_a, mu0_b);
+        let q = system.parse("4.10^3").unwrap();
+        assert_eq_err!(q.magnitude(), 4000.0);
+        assert_eq!(q.dimension(), Dimension::less());
+    }
+
+    #[test]
+    #[should_panic(expected = "parser already consumed")]
+    fn parser_consumed_panics_after_failure_at_zero() {
+        let system = UnitSystem::<f64>::default();
+        let mut p = system.parser(b")");
+        assert!(p.parse_value().is_err());
+        let _ = p.parse_value();
+    }
+
+    #[test]
+    fn non_exhaustive_value_before_delimiter() {
+        let system = UnitSystem::<f64>::default();
+        let mut p = system.parser(b"42)").exhaustive(false);
+        let q = p.parse_value().unwrap();
+        assert_eq!(q.magnitude(), 42.0);
+        assert_eq!(q.dimension(), Dimension::less());
+        assert_eq!(p.remaining(), b")");
+    }
+
+    #[test]
+    fn combination_errors_are_located() {
+        let system = UnitSystem::<f64>::default();
+        let err1 = system.parse("1 m64.m64").unwrap_err();
+        assert_eq!(err1.text(), b"1 m64.m64");
+        assert_eq!(err1.position(), 6);
+
+        let err2 = system.parse("1 [iU]/[CFU]").unwrap_err();
+        assert_eq!(err2.text(), b"1 [iU]/[CFU]");
+        assert_eq!(err2.position(), 7);
+    }
+
+    #[test]
+    fn case_insensitive_index_and_zepto_and_lbf_av() {
+        let ci = UnitSystemFactory::<f64>::new()
+            .case_sensitive(false)
+            .build();
+        assert!(!ci.is_case_sensitive());
+        assert_eq!(ci["m"].name(), "meter");
+        assert_eq!(ci["M"].name(), "meter");
+        assert_eq!(ci["m"].dimension(), Dimension::meter());
+
+        let cs = UnitSystem::<f64>::default();
+        assert!(cs.is_case_sensitive());
+        assert_eq!(cs.get_prefix("z").unwrap().name(), "zepto");
+        assert!(!cs.get_unit("[lbf_av]").unwrap().metric());
+        assert!(cs.parse("k[lbf_av]").is_err());
+    }
+
+    #[test]
+    fn get_descriptions_lifetime_decoupled() {
+        let system = UnitSystem::<f64>::default();
+        let (p_name, u_name) = {
+            let label = String::from("km");
+            let (pd, ud) = system.get_descriptions(&label).unwrap();
+            (pd.unwrap().name(), ud.name())
+        };
+        assert_eq!((p_name, u_name), ("kilo", "meter"));
+    }
+
+    #[test]
+    fn make_quantity_api() {
+        let system = UnitSystem::<f64>::default();
+        assert_eq_q!(
+            system.make_quantity(0.0, "Cel").unwrap(),
+            system.parse("273.15 K").unwrap()
+        );
+        assert_eq_q!(
+            system.make_quantity(37.0, "Cel").unwrap(),
+            system.parse("310.15 K").unwrap()
+        );
+        assert_eq_q!(
+            system.make_quantity(1.0, "kCel").unwrap(),
+            system.parse("1273.15 K").unwrap()
+        );
+        assert_eq_q!(
+            system.make_quantity(98.6, "[degF]").unwrap(),
+            system.parse("37 Cel").unwrap()
+        );
+        assert_eq_q!(
+            system.make_quantity(20.0, "dB").unwrap(),
+            system.parse("100 1").unwrap()
+        );
+        assert_eq_q!(
+            system.make_quantity(5.0, "[iU]/L").unwrap(),
+            system.parse("5 m[IU]/mL").unwrap()
+        );
+        assert_eq_q!(
+            system.make_quantity(3.5, "km/h").unwrap(),
+            system.parse("3.5 km/h").unwrap()
+        );
+
+        for invalid in ["2 m", "-3 m", "", "Cel1", "Cel/s", "xyz"] {
+            assert!(
+                system.make_quantity(1.0, invalid).is_err(),
+                "expected error for {:?}",
+                invalid
+            );
+        }
+    }
+
+    #[test]
+    fn validate_unit_api() {
+        let system = UnitSystem::<f64>::default();
+        let m = Dimension::meter();
+        let l = m * m * m;
+        let g = Dimension::gram();
+        let s = Dimension::second();
+        let k = Dimension::kelvin();
+        let p_dim = g / (m * s * s);
+
+        assert_eq!(system.validate_unit("mg/dL").unwrap(), g / l);
+        assert_eq!(system.validate_unit("Cel").unwrap(), k);
+        assert_eq!(system.validate_unit("kCel").unwrap(), k);
+        assert_eq!(system.validate_unit("(Cel)").unwrap(), k);
+        assert_eq!(system.validate_unit("Cel{room}").unwrap(), k);
+        assert_eq!(system.validate_unit("dB[SPL]").unwrap(), p_dim);
+        assert_eq!(system.validate_unit("[pH]").unwrap(), Dimension::less() / l);
+        assert_eq!(
+            system.validate_unit("[iU]/L").unwrap(),
+            Dimension::arbitrary("[iU]") / l
+        );
+        assert_eq!(system.validate_unit("1").unwrap(), Dimension::less());
+        assert_eq!(
+            system.validate_unit("10*3/uL").unwrap(),
+            Dimension::less() / l
+        );
+        assert_eq!(
+            system.validate_unit("{cells}/uL").unwrap(),
+            Dimension::less() / l
+        );
+
+        for invalid in [
+            "42 km",
+            "-3.5",
+            "",
+            "xyz",
+            "Cel/s",
+            "Cel1",
+            "Cel+1",
+            "(/s)",
+            "0.m",
+            "[iU]/[CFU]",
+            "m127.m127",
+        ] {
+            assert!(
+                system.validate_unit(invalid).is_err(),
+                "expected validate_unit error for {:?}",
+                invalid
+            );
+        }
+    }
+
+    #[test]
+    fn units_and_prefixes_iterators() {
+        let cs = UnitSystem::<f64>::default();
+        assert_eq!(cs.units().count(), 312);
+        assert_eq!(cs.prefixes().count(), 24);
+        assert!(
+            cs.units()
+                .any(|(code, desc)| code == "m" && desc.name() == "meter")
+        );
+        assert!(
+            cs.prefixes()
+                .any(|(code, desc)| code == "k" && desc.name() == "kilo")
+        );
+
+        let ci = UnitSystemFactory::<f64>::new()
+            .case_sensitive(false)
+            .build();
+        assert_eq!(ci.units().count(), 310);
+        assert_eq!(ci.prefixes().count(), 24);
+    }
+
+    #[test]
+    fn convert_special_error_locations() {
+        let system = UnitSystem::<f64>::default();
+        let q_temp = system.parse("300 K").unwrap();
+        let err1 = system.convert(&q_temp, "  (Cel1)").unwrap_err();
+        assert_eq!(err1.position(), 3);
+
+        let q_len = system.parse("1 m").unwrap();
+        let err2 = system.convert(&q_len, "  Cel").unwrap_err();
+        assert_eq!(err2.position(), 2);
+
+        let err3 = system.convert(&q_len, "  (g)").unwrap_err();
+        assert_eq!(err3.position(), 3);
+
+        let err4 = system.convert(&q_len, "  g").unwrap_err();
+        assert_eq!(err4.position(), 2);
     }
 }

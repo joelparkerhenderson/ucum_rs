@@ -23,7 +23,9 @@ jobs:
       - name: Format
         run: cargo fmt --check
       - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --all-targets -- -D warnings -D clippy::missing_panics_doc -D clippy::missing_errors_doc
+      - name: Check all targets
+        run: cargo check --all-targets
       - name: Test
         run: cargo test
       - name: Docs
@@ -39,5 +41,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.100.1"
+      - name: Check all targets
+        run: cargo check --all-targets
       - name: Test
         run: cargo test

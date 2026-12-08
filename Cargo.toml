@@ -1,6 +1,6 @@
 [package]
 name = "ucum"
-description = "Implementation of the Unified Code for Units of Measures (UCUM)"
+description = "Implementation of the Unified Code for Units of Measure (UCUM)"
 version = "0.1.0"
 authors = ["Pierre-Antoine Champin <pchampin@liris.cnrs.fr>"]
 edition = "2024"
@@ -10,6 +10,7 @@ documentation = "https://docs.rs/ucum"
 readme = "./README.md"
 license = "CECILL-B"
 keywords = ["ucum", "unit", "measure", "parser"]
+categories = ["science", "parsing"]
 
 [dependencies]
 
