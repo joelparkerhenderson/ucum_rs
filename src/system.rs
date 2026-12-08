@@ -84,6 +84,7 @@ where
         self.fill_in_avoirdupois();
         self.fill_in_troy();
         self.fill_in_apothecaries();
+        self.fill_in_typesetting();
         // TODO call new table methods here
         self.system
     }
@@ -1120,6 +1121,62 @@ where
         );
     }
 
+    /// Units used in typesetting: http://unitsofmeasure.org/ucum.html#typeset
+    fn fill_in_typesetting(&mut self) {
+        self.insert_d("line", "[lne]", "[lne]", "[LNE]", false, "1", "[in_i]/12");
+        self.insert_d("point", "[pnt]", "[pnt]", "[PNT]", false, "1", "[lne]/6");
+        self.insert_d("pica", "[pca]", "[pca]", "[PCA]", false, "12", "[pnt]");
+        self.insert_d(
+            "Printer's point",
+            "[pnt_pr]",
+            "[pnt_pr]",
+            "[PNT_PR]",
+            false,
+            "0.013837",
+            "[in_i]",
+        );
+        self.insert_d(
+            "Printer's pica",
+            "[pca_pr]",
+            "[pca_pr]",
+            "[PCA_PR]",
+            false,
+            "12",
+            "[pnt_pr]",
+        );
+        self.insert_d("pied", "[pied]", "[pied]", "[PIED]", false, "32.48", "cm");
+        self.insert_d(
+            "pouce",
+            "[pouce]",
+            "[pouce]",
+            "[POUCE]",
+            false,
+            "1",
+            "[pied]/12",
+        );
+        self.insert_d(
+            "ligne",
+            "[ligne]",
+            "[ligne]",
+            "[LIGNE]",
+            false,
+            "1",
+            "[pouce]/12",
+        );
+        self.insert_d(
+            "didot",
+            "[didot]",
+            "[didot]",
+            "[DIDOT]",
+            false,
+            "1",
+            "[ligne]/6",
+        );
+        self.insert_d(
+            "cicero", "[cicero]", "[cicero]", "[CICERO]", false, "12", "[didot]",
+        );
+    }
+
     // TODO insert new tables here
 
     // choose the appropriate key (case sensitive or case insensitive)
@@ -2053,6 +2110,16 @@ mod test {
     #[test_case("[oz_ap]", "31.1034768 g")]
     #[test_case("[lb_ap]", "373.2417216 g")]
     #[test_case("[oz_m]", "28 g")]
+    #[test_case("[lne]", "2.11666666667 mm")]
+    #[test_case("[pnt]", "0.352777777778 mm")]
+    #[test_case("[pca]", "4.23333333333 mm")]
+    #[test_case("[pnt_pr]", "0.3514598 mm")]
+    #[test_case("[pca_pr]", "4.2175176 mm")]
+    #[test_case("[pied]", "32.48 cm")]
+    #[test_case("[pouce]", "2.70666666667 cm")]
+    #[test_case("[ligne]", "2.25555555556 mm")]
+    #[test_case("[didot]", "0.375925925926 mm")]
+    #[test_case("[cicero]", "4.51111111111 mm")]
     // TODO insert new tests here
     fn correct_tables(txt1: &str, txt2: &str) {
         let system = UnitSystemFactory::<f64>::new().build();
