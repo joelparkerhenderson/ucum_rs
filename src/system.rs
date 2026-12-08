@@ -208,7 +208,7 @@ where
         );
         self.insert_k("tesla", "T", "T", "T", weber_dim / (M * M));
         self.insert_k("henry", "H", "H", "H", weber_dim / ampere_dim);
-        let lumen_dim = CD / (RAD * RAD);
+        let lumen_dim = CD * RAD * RAD; // cd.sr
         self.insert_b("lumen", "lm", "lm", "LM", lumen_dim);
         self.insert_b("lux", "lx", "lx", "LX", lumen_dim / (M * M));
         self.insert_b("becquerel", "Bq", "Bq", "BQ", S.inverted());
@@ -514,7 +514,7 @@ where
             conv("3183.098861837906715377675267"),
             CD / (M * M),
         );
-        self.insert_c("phot", "ph", "ph", "PHT", c2, CD / (RAD * RAD * M * M));
+        self.insert_c("phot", "ph", "ph", "PHT", c2, CD * RAD * RAD / (M * M));
         self.insert_c("Curie", "Ci", "Ci", "CI", conv("37000000000"), S.inverted());
         self.insert_c("Roentgen", "R", "R", "ROE", conv("0.000000258"), C / G);
         self.insert_c(
@@ -2605,9 +2605,9 @@ mod test {
         assert_ne!(1 * h, 1 * wb / (a * a));
 
         let lm = system.units["lm"].make_quantity(1.0);
-        assert_eq!(1 * lm, 1 * CD / sr);
-        assert_ne!(2 * lm, 1 * CD / sr);
-        assert_ne!(1 * lm, 1 * CD / (sr * sr));
+        assert_eq!(1 * lm, 1 * CD * sr);
+        assert_ne!(2 * lm, 1 * CD * sr);
+        assert_ne!(1 * lm, 1 * CD / sr);
 
         let lx = system.units["lx"].make_quantity(1.0);
         assert_eq!(1 * lx, 1 * lm / (M * M));
@@ -2650,7 +2650,7 @@ mod test {
     #[test_case("100 Cel", "373.15 K")]
     #[test_case("T", "1 Wb/m2")]
     #[test_case("H", "1 Wb/A")]
-    #[test_case("lm", "1 cd/sr")]
+    #[test_case("lm", "1 cd.sr")]
     #[test_case("lx", "1 lm/m2")]
     #[test_case("Bq", "1 s-1")]
     #[test_case("Gy", "1 J/kg")]
