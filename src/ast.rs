@@ -7,6 +7,13 @@ use std::str::from_utf8;
 /// Error message for dimensions whose exponents do not fit in an `i8`.
 const DIMENSION_OVERFLOW: &str = "dimension exponent out of range";
 
+/// Error message for special units used in algebraic terms.
+///
+/// Special units (on non-ratio scales, such as `Cel`) can only be used alone
+/// (possibly prefixed and/or annotated), since multiplying, dividing or raising them
+/// is not meaningful.
+const SPECIAL_UNIT_ERROR: &str = "special unit cannot be combined with other units or exponents";
+
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub enum AST<'a> {
     Factor(&'a str),
@@ -153,6 +160,9 @@ impl<'a> AST<'a> {
                 let (pd, ud) = system
                     .get_descriptions(label_str)
                     .ok_or_else(|| located_error("unrecognized unit label", label, input))?;
+                if ud.is_special() {
+                    return Err(located_error(SPECIAL_UNIT_ERROR, label, input));
+                }
                 let mut q = ud.quantity();
                 if let Some(pd) = pd {
                     q *= pd.value();
