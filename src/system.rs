@@ -672,11 +672,6 @@ where
 impl<T> UnitSystem<T> {
     // public methods
 
-    pub fn full() -> Self {
-        unimplemented!("UCUM full-compliance is not implemented yet");
-        // TODO implement all remaining unit- and prefix-tables.
-    }
-
     pub fn parse<'t>(&self, txt: &'t str) -> UcumResult<'t, Quantity<T>>
     where
         T: Clone
@@ -709,6 +704,8 @@ impl<T> UnitSystem<T> {
         Parser::new(self, txt)
     }
 
+    /// Get the description of a unit (without prefix) by its code,
+    /// or `None` if no such unit exists in this system.
     pub fn get_unit(&self, unit: &str) -> Option<&UnitDescription<T>> {
         if self.case_sensitive {
             self.units.get(unit)
@@ -718,6 +715,8 @@ impl<T> UnitSystem<T> {
         }
     }
 
+    /// Get the description of a prefix by its code,
+    /// or `None` if no such prefix exists in this system.
     pub fn get_prefix(&self, prefix: &str) -> Option<&PrefixDescription<T>> {
         if self.case_sensitive {
             self.prefixes.get(prefix)
@@ -788,6 +787,13 @@ where
     }
 }
 
+/// Access a unit description by its exact key
+/// (its case-sensitive or case-insensitive code, depending on the system).
+///
+/// # Panics
+/// Panics if no unit has this key.
+/// See [`UnitSystem::get_unit`](struct.UnitSystem.html#method.get_unit)
+/// for a non-panicking alternative.
 impl<'a, T> std::ops::Index<&'a str> for UnitSystem<T> {
     type Output = UnitDescription<T>;
     fn index(&self, idx: &'a str) -> &UnitDescription<T> {
@@ -919,6 +925,22 @@ mod test {
     fn prefix_names(prefix: &str, name: &str) {
         let system = UnitSystemFactory::<f64>::new().build();
         assert_eq!(system.prefixes[prefix].name(), name);
+    }
+
+    #[test]
+    fn get_unit_and_prefix() {
+        let system = UnitSystemFactory::<f64>::new().build();
+        assert_eq!(system.get_unit("m").unwrap().name(), "meter");
+        assert!(system.get_unit("xyz").is_none());
+        assert_eq!(system.get_prefix("k").unwrap().name(), "kilo");
+        assert!(system.get_prefix("xyz").is_none());
+    }
+
+    #[test]
+    #[should_panic]
+    fn index_unknown_unit_panics() {
+        let system = UnitSystemFactory::<f64>::new().build();
+        let _ = &system["xyz"];
     }
 
     #[test]

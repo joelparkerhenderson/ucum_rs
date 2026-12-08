@@ -76,6 +76,9 @@ impl<'s, 't, T> Parser<'s, 't, T> {
     // configuration
 
     /// see [module documentation](./index.html)
+    ///
+    /// # Panics
+    /// Panics if called after parsing has started.
     pub fn exhaustive(mut self, exhaustive: bool) -> Self {
         assert!(self.pos == 0, "parser already consumed");
         self.options.exhaustive = exhaustive;
@@ -83,6 +86,9 @@ impl<'s, 't, T> Parser<'s, 't, T> {
     }
 
     /// see [module documentation](./index.html)
+    ///
+    /// # Panics
+    /// Panics if called after parsing has started.
     pub fn ignore_ws(mut self, ignore_ws: bool) -> Self {
         assert!(self.pos == 0, "parser already consumed");
         self.options.ignore_ws = ignore_ws;
@@ -92,6 +98,9 @@ impl<'s, 't, T> Parser<'s, 't, T> {
     // other public methods
 
     /// see [module documentation](./index.html)
+    ///
+    /// # Panics
+    /// Panics if this parser has already been used.
     pub fn parse_value(&mut self) -> UcumResult<'t, Quantity<T>>
     where
         T: Clone
@@ -128,6 +137,9 @@ impl<'s, 't, T> Parser<'s, 't, T> {
     }
 
     /// see [module documentation](./index.html)
+    ///
+    /// # Panics
+    /// Panics if this parser has already been used.
     pub fn parse_unit(&mut self) -> UcumResult<'t, Quantity<T>>
     where
         T: Clone
@@ -144,6 +156,9 @@ impl<'s, 't, T> Parser<'s, 't, T> {
     }
 
     /// see [module documentation](./index.html)
+    ///
+    /// # Panics
+    /// Panics if this parser has already been used.
     pub fn parse_to_ast(&mut self) -> UcumResult<'t, Box<AST<'t>>> {
         assert!(self.pos == 0, "parser already consumed");
         self.ast(true)
