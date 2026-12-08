@@ -32,17 +32,12 @@ jobs:
           RUSTDOCFLAGS: -D warnings
 
   msrv:
-    name: MSRV (1.56)
+    name: MSRV (1.100.1)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: "1.56.1"
-      # dev-dependencies (test-case and its dependencies) need a newer toolchain,
-      # so only the library itself is checked against the MSRV
-      - name: Check library
-        run: |
-          sed -i '/^\[dev-dependencies\]/,$d' Cargo.toml
-          rm -f Cargo.lock
-          cargo check --lib
+          toolchain: "1.100.1"
+      - name: Test
+        run: cargo test

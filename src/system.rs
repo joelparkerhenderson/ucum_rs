@@ -1851,11 +1851,7 @@ where
 
     // choose the appropriate key (case sensitive or case insensitive)
     fn get_key<'a>(&self, cs: &'a str, ci: &'a str) -> &'a str {
-        if self.system.case_sensitive {
-            cs
-        } else {
-            ci
-        }
+        if self.system.case_sensitive { cs } else { ci }
     }
 
     #[inline]
@@ -2178,17 +2174,17 @@ impl<T> UnitSystem<T> {
         {
             let label_str = std::str::from_utf8(label)
                 .map_err(|_| UcumError::new("invalid unit label", txt, 0))?;
-            if let Some((pd, ud)) = self.get_descriptions(label_str) {
-                if ud.is_special() {
-                    if ud.quantity.dimension() != quantity.dimension() {
-                        return Err(UcumError::new("incompatible dimensions", txt, 0));
-                    }
-                    let value = ud.from_standard(quantity.magnitude());
-                    return Ok(match pd {
-                        Some(pd) => value / pd.value(),
-                        None => value,
-                    });
+            if let Some((pd, ud)) = self.get_descriptions(label_str)
+                && ud.is_special()
+            {
+                if ud.quantity.dimension() != quantity.dimension() {
+                    return Err(UcumError::new("incompatible dimensions", txt, 0));
                 }
+                let value = ud.from_standard(quantity.magnitude());
+                return Ok(match pd {
+                    Some(pd) => value / pd.value(),
+                    None => value,
+                });
             }
         }
         let u = ast.as_unit_quantity_in(self, txt)?;
